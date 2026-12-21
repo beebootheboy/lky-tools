@@ -1,0 +1,25 @@
+﻿<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Masterlist · LKY Tools</title><link rel="stylesheet" href="styles.css">
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+</head><body><header><span class="brand">LKY</span><strong>Masterlist</strong><a href="help.html" target="_blank" rel="noopener">Help</a></header>
+<main>
+<nav aria-label="Tools"><button id="viewer" aria-pressed="true">Photo</button><button id="finder" aria-pressed="false">Find applicant</button></nav>
+<section id="portrait">
+<h1 id="caption">Photo zoom</h1>
+<p id="row">Select an applicant in Excel.</p>
+<div id="frame" tabindex="0" aria-label="Photo preview. Scroll to pan when zoomed in."><span id="placeholder">No preview</span><img id="picture" alt="Applicant photo" hidden></div>
+<div class="zoom"><label for="scale">Zoom</label><output for="scale" id="percent">100%</output><button id="reset">Reset</button></div>
+<input type="range" min="50" max="400" step="10" value="100" id="scale" aria-label="Photo zoom">
+<div class="marks"><span>50%</span><span>400%</span></div>
+<button class="primary" id="refresh">Load selected row</button>
+<button class="secondary" id="files">Go to attachments</button>
+</section>
+<section id="lookup" hidden>
+<h1>Find applicant</h1><form id="query"><label for="term">Name or response ID</label><input id="term" type="search" required maxlength="120" autocomplete="off"><button class="primary">Search</button></form>
+<div id="results"></div></section>
+<p id="status" role="status">Connecting to Excel…</p>
+</main>
+<script src="core.js"></script>
+<script src="pane.js"></script>
+</body></html>
