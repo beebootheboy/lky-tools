@@ -22,14 +22,15 @@ async function setPics(show) {
     const book=ctx.workbook, sh=book.worksheets.getActiveWorksheet();
     sh.load("name");
     const header=sh.getRange("A1:AR1").load("values");
-    const active=book.getActiveCell().load("rowIndex");
+    const active=book.getActiveCell().load("rowIndex,columnIndex");
     const col=sh.getRange("A:A").load("columnHidden");
     const used=sh.getRange("B:B").getUsedRangeOrNullObject(true).load("rowIndex,rowCount");
     await ctx.sync();
     const h=header.values[0];
     if(sh.name!=="Masterlist"||h[0]!=="Photo"||h[1]!=="Response ID"||h[3]!=="Name"||h[43]!=="RepeatApplicant"||used.isNullObject)throw Error("sheet");
     const end=used.rowIndex+used.rowCount;
-    if(col.columnHidden===show){
+    const changing=col.columnHidden===show;
+    if(changing){
       if(end>1){
         const photos=sh.getRange("A2:A"+end);
         if(show)photos.load("valueTypes");
@@ -51,7 +52,16 @@ async function setPics(show) {
       col.columnHidden=!show;
       if(show)col.format.columnWidth=243;
     } else if(!show) return;
-    if(show)sh.getRange("A"+(active.rowIndex+1)).select();
+    if(show){
+      const row=active.rowIndex+1;
+      // A horizontal scroll can leave the active cell in A off screen.
+      // Commit the unhide and a distinct selection before navigating back.
+      if(active.columnIndex===0 || changing){
+        sh.getRange("B"+row).select();
+        await ctx.sync();
+      }
+      sh.getRange("A"+row).select();
+    }
     await ctx.sync();
   });
 }
