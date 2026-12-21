@@ -18,7 +18,7 @@ function batches(types, files, show, start) {
 }
 async function setPics(show) {
   if(Office.context.document.mode!==Office.DocumentMode.ReadWrite) throw Error("edit");
-  return Excel.run(async ctx=>{
+  const focusRow=await Excel.run(async ctx=>{
     const book=ctx.workbook, sh=book.worksheets.getActiveWorksheet();
     sh.load("name");
     const header=sh.getRange("A1:AR1").load("values");
@@ -59,11 +59,19 @@ async function setPics(show) {
       if(active.columnIndex===0 || changing){
         sh.getRange("B"+row).select();
         await ctx.sync();
+        return row;
       }
       sh.getRange("A"+row).select();
     }
     await ctx.sync();
   });
+  if(focusRow){
+    await new Promise(resolve=>setTimeout(resolve,150));
+    await Excel.run(async ctx=>{
+      ctx.workbook.worksheets.getItem('Masterlist').getRange('A'+focusRow).select();
+      await ctx.sync();
+    });
+  }
 }
 function report(state){
   return new Promise(resolve=>{
