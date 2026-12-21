@@ -4,7 +4,7 @@ function batches(types, files, show, start) {
   let first=0, previous;
   for(let i=0;i<=files.length;i++){
     const lines=i<files.length ? Math.max(...files[i].map(v=>String(v||"").split("\n").length)) : 0;
-    const height=i===files.length ? -1 : Math.max(show && types[i][0]!=="Empty" ? 305.4 : 24,Math.min(400,18*lines+8));
+    const height=i===files.length ? -1 : Math.max(show && types[i][0]!=="Empty" ? 153 : 24,Math.min(400,18*lines+8));
     if(height!==previous){
       if(i>0){
         if(!groups.has(previous)) groups.set(previous,[]);
@@ -24,12 +24,13 @@ async function setPics(show) {
     const header=sh.getRange("A1:AR1").load("values");
     const active=book.getActiveCell().load("rowIndex,columnIndex");
     const col=sh.getRange("A:A").load("columnHidden");
+    const layout=sh.getRange("A1").format.load("columnWidth");
     const used=sh.getRange("B:B").getUsedRangeOrNullObject(true).load("rowIndex,rowCount");
     await ctx.sync();
     const h=header.values[0];
     if(sh.name!=="Masterlist"||h[0]!=="Photo"||h[1]!=="Response ID"||h[3]!=="Name"||h[43]!=="RepeatApplicant"||used.isNullObject)throw Error("sheet");
     const end=used.rowIndex+used.rowCount;
-    const changing=col.columnHidden===show;
+    const changing=col.columnHidden===show || (show && Math.abs(layout.columnWidth-122)>1);
     if(changing){
       if(end>1){
         const photos=sh.getRange("A2:A"+end);
@@ -45,12 +46,20 @@ async function setPics(show) {
           }
         }
         if(show){
+          const grid=sh.getRange("A2:AR"+end).format.borders;
+          for(const side of ["EdgeTop","EdgeBottom","EdgeLeft","EdgeRight","InsideVertical","InsideHorizontal"]){
+            if(side==="InsideHorizontal" && end===2)continue;
+            const line=grid.getItem(side);
+            line.style=Excel.BorderLineStyle.continuous;
+            line.weight=Excel.BorderWeight.thin;
+            line.color="#D0D5D9";
+          }
           photos.format.horizontalAlignment=Excel.HorizontalAlignment.center;
           photos.format.verticalAlignment=Excel.VerticalAlignment.center;
         }
       }
       col.columnHidden=!show;
-      if(show)col.format.columnWidth=243;
+      if(show)col.format.columnWidth=122;
     } else if(!show) return;
     if(show){
       const row=active.rowIndex+1;
