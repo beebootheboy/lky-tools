@@ -18,7 +18,7 @@
       <FunctionFile resid="CommandsUrl"/>
       <ExtensionPoint xsi:type="PrimaryCommandSurface">
         <CustomTab id="LKY.Tab">
-          <Group id="LKY.Photos"><Label resid="Photos"/>
+          <Group id="LKY.Photos"><Label resid="Photos"/><Icon><bt:Image size="16" resid="Photo16"/><bt:Image size="32" resid="Photo32"/><bt:Image size="80" resid="Photo80"/></Icon>
             <Control xsi:type="Button" id="LKY.Btn.Photo">
               <Label resid="PhotoLabel"/><Supertip><Title resid="PhotoLabel"/><Description resid="PhotoTip"/></Supertip>
               <Icon><bt:Image size="16" resid="Photo16"/><bt:Image size="32" resid="Photo32"/><bt:Image size="80" resid="Photo80"/></Icon>
@@ -30,7 +30,7 @@
               <Action xsi:type="ExecuteFunction"><FunctionName>togglePhotos</FunctionName></Action>
             </Control>
           </Group>
-          <Group id="LKY.Applicants"><Label resid="Applicants"/>
+          <Group id="LKY.Applicants"><Label resid="Applicants"/><Icon><bt:Image size="16" resid="Photo16"/><bt:Image size="32" resid="Photo32"/><bt:Image size="80" resid="Photo80"/></Icon>
             <Control xsi:type="Button" id="LKY.Btn.Find">
               <Label resid="FindLabel"/><Supertip><Title resid="FindLabel"/><Description resid="FindTip"/></Supertip>
               <Icon><bt:Image size="16" resid="Find16"/><bt:Image size="32" resid="Find32"/><bt:Image size="80" resid="Find80"/></Icon>
@@ -42,7 +42,7 @@
               <Action xsi:type="ExecuteFunction"><FunctionName>goFiles</FunctionName></Action>
             </Control>
           </Group>
-          <Group id="LKY.Worksheet"><Label resid="Worksheet"/>
+          <Group id="LKY.Worksheet"><Label resid="Worksheet"/><Icon><bt:Image size="16" resid="Photo16"/><bt:Image size="32" resid="Photo32"/><bt:Image size="80" resid="Photo80"/></Icon>
             <Control xsi:type="Button" id="LKY.Btn.Filter">
               <Label resid="FilterLabel"/><Supertip><Title resid="FilterLabel"/><Description resid="FilterTip"/></Supertip>
               <Icon><bt:Image size="16" resid="Filter16"/><bt:Image size="32" resid="Filter32"/><bt:Image size="80" resid="Filter80"/></Icon>
@@ -97,7 +97,7 @@
         <bt:String id="FreezeLabel" DefaultValue="Freeze header"/>
       </bt:ShortStrings>
       <bt:LongStrings>
-        <bt:String id="PhotoTip" DefaultValue="View the active row’s photo and zoom inside Excel."/>
+        <bt:String id="PhotoTip" DefaultValue="View the active row's photo and zoom inside Excel."/>
         <bt:String id="ToggleTip" DefaultValue="Toggle the shared photo column and adjust row heights."/>
         <bt:String id="FindTip" DefaultValue="Search by applicant name or response ID."/>
         <bt:String id="FilesTip" DefaultValue="Select the attachment cells for the active applicant."/>
