@@ -1,0 +1,30 @@
+﻿<!doctype html><meta charset="utf-8"><title>Cell image check</title>
+<script src="https://appsforoffice.microsoft.com/lib/beta/hosted/office.js"></script>
+<style>body{font:15px Arial;margin:18px;color:#164056}button{padding:10px}pre{white-space:pre-wrap}</style>
+<h2>Cell image check</h2><p>Use a blank sheet named ImageProbe. Writes one synthetic PNG to A1 only.</p>
+<button disabled id="run">Test A1</button><pre id="result">Loading Office…</pre>
+<script>
+const btn=document.getElementById("run"), out=document.getElementById("result");
+Office.onReady(info=>{
+out.textContent="Ready • "+info.platform+" • "+(Excel.CellValueType.localImage||"enum absent");
+btn.disabled=info.host!==Office.HostType.Excel;
+});
+btn.onclick=async()=>{
+btn.disabled=true;
+const c=document.createElement("canvas");c.width=400;c.height=514;
+const g=c.getContext("2d");g.fillStyle="#17425b";g.fillRect(0,0,400,514);g.fillStyle="#5de1be";g.beginPath();g.arc(200,200,130,0,2*Math.PI);g.fill();g.fillStyle="white";g.font="bold 48px Arial";g.fillText("400 × 514",90,432);
+const data=c.toDataURL("image/png").split(",")[1];
+let stage="Check sheet";
+try{await Excel.run(async ctx=>{
+const s=ctx.workbook.worksheets.getActiveWorksheet(),r=s.getRange("A1");
+s.load("name");r.load("valueTypes");await ctx.sync();
+if(s.name!=="ImageProbe"||r.valueTypes[0][0]!=="Empty")throw Error("Requires ImageProbe and empty A1");
+stage="Write";r.format.rowHeight=153;r.format.columnWidth=122;
+const start=performance.now();
+r.valuesAsJson=[[{type:"LocalImage",altText:"Synthetic PNG",image:{type:"PNG",data}}]];
+await ctx.sync();const ms=Math.round(performance.now()-start);
+stage="Read back";r.load("valuesAsJson");await ctx.sync();
+const v=r.valuesAsJson[0][0];out.textContent="Returned "+v.type+" in "+ms+" ms. "+(v.type==="LocalImage"?"PASS":"FAIL "+(v.errorType||""));
+})}catch(e){out.textContent=stage+" — "+(e.code||"")+" "+e.message}finally{btn.disabled=false}
+};
+</script>
