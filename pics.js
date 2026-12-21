@@ -1,0 +1,96 @@
+"use strict";
+function batches(types, files, show, start) {
+  const groups = new Map();
+  let first=0, previous;
+  for(let i=0;i<=files.length;i++){
+    const lines=i<files.length ? Math.max(...files[i].map(v=>String(v||"").split("\n").length)) : 0;
+    const height=i===files.length ? -1 : Math.max(show && types[i][0]!=="Empty" ? 305.4 : 24,Math.min(400,18*lines+8));
+    if(height!==previous){
+      if(i>0){
+        if(!groups.has(previous)) groups.set(previous,[]);
+        const a=start+first,b=start+i-1;
+        groups.get(previous).push(a===b?"A"+a:"A"+a+":A"+b);
+      }
+      first=i; previous=height;
+    }
+  }
+  return groups;
+}
+async function setPics(show) {
+  if(Office.context.document.mode!==Office.DocumentMode.ReadWrite) throw Error("edit");
+  return Excel.run(async ctx=>{
+    const book=ctx.workbook, sh=book.worksheets.getActiveWorksheet();
+    sh.load("name");
+    const header=sh.getRange("A1:AR1").load("values");
+    const active=book.getActiveCell().load("rowIndex");
+    const col=sh.getRange("A:A").load("columnHidden");
+    const used=sh.getRange("B:B").getUsedRangeOrNullObject(true).load("rowIndex,rowCount");
+    await ctx.sync();
+    const h=header.values[0];
+    if(sh.name!=="Masterlist"||h[0]!=="Photo"||h[1]!=="Response ID"||h[3]!=="Name"||h[43]!=="RepeatApplicant"||used.isNullObject)throw Error("sheet");
+    const end=used.rowIndex+used.rowCount;
+    if(col.columnHidden===show){
+      if(end>1){
+        const photos=sh.getRange("A2:A"+end);
+        if(show)photos.load("valueTypes");
+        const files=sh.getRange("AK2:AM"+end).load("values");
+        await ctx.sync();
+        const groups=batches(show?photos.valueTypes:null,files.values,show,2);
+        for(const [height,ranges] of groups){
+          for(let i=0;i<ranges.length;i+=200){
+            const part=ranges.slice(i,i+200);
+            const area=part.length===1?sh.getRange(part[0]):sh.getRanges(part.join(","));
+            area.format.rowHeight=height;
+          }
+        }
+        if(show){
+          photos.format.horizontalAlignment=Excel.HorizontalAlignment.center;
+          photos.format.verticalAlignment=Excel.VerticalAlignment.center;
+        }
+      }
+      col.columnHidden=!show;
+      if(show)col.format.columnWidth=243;
+    } else if(!show) return;
+    if(show)sh.getRange("A"+(active.rowIndex+1)).select();
+    await ctx.sync();
+  });
+}
+function report(state){
+  return new Promise(resolve=>{
+    let dialog,done=false,timer;
+    function finish(){
+      if(done)return;
+      done=true; clearTimeout(timer);
+      if(dialog)try{dialog.close();}catch(_){}
+      resolve();
+    }
+    timer=setTimeout(finish,6000);
+    Office.context.ui.displayDialogAsync(new URL("pics.html?status="+state,location.href).href,
+      {height:12,width:24,displayInIframe:true},r=>{
+        if(r.status!==Office.AsyncResultStatus.Succeeded)return finish();
+        dialog=r.value;
+        if(done){dialog.close();return;}
+        dialog.addEventHandler(Office.EventType.DialogEventReceived,finish);
+        dialog.addEventHandler(Office.EventType.DialogMessageReceived,finish);
+      });
+  });
+}
+async function runPics(event,show){
+  try{
+    let state=show?"shown":"hidden";
+    try{await setPics(show);}catch(e){state=["edit","sheet"].includes(e.message)?e.message:"failed";}
+    await report(state);
+  }finally{event.completed();}
+}
+function showPics(event){return runPics(event,true);}
+function hidePics(event){return runPics(event,false);}
+const state=new URLSearchParams(location.search).get("status");
+if(state){
+  const messages={shown:"Pics shown",hidden:"Pics hidden",edit:"Editing access required",sheet:"Open the Masterlist sheet",failed:"Could not change photos. Check workbook access."};
+  document.getElementById("message").textContent=messages[state]||"LKY Tools";
+  Office.onReady(()=>setTimeout(()=>Office.context.ui.messageParent("close"),state==="shown"||state==="hidden"?1050:3200));
+}else{
+  Office.actions.associate("showPics",showPics);
+  Office.actions.associate("hidePics",hidePics);
+  Office.onReady(()=>{});
+}

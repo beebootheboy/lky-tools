@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0" xsi:type="TaskPaneApp">
   <Id>9ae6460b-3c45-4454-b424-2c70a3bdff6e</Id>
-  <Version>1.0.0.0</Version>
+  <Version>1.1.0.0</Version>
   <ProviderName>LKY Tools</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="LKY Tools"/>
-  <Description DefaultValue="Photo viewer, applicant search and worksheet controls for the LKY masterlist."/>
+  <Description DefaultValue="Show or hide the photo column on the shared Masterlist."/>
   <IconUrl DefaultValue="https://beebootheboy.github.io/lky-tools/Photo32.png"/>
   <HighResolutionIconUrl DefaultValue="https://beebootheboy.github.io/lky-tools/Photo80.png"/>
   <SupportUrl DefaultValue="https://beebootheboy.github.io/lky-tools/help.html"/>
   <Hosts><Host Name="Workbook"/></Hosts>
   <Requirements><Sets DefaultMinVersion="1.9"><Set Name="ExcelApi"/></Sets></Requirements>
-  <DefaultSettings><SourceLocation DefaultValue="https://beebootheboy.github.io/lky-tools/pane.html"/></DefaultSettings>
+  <DefaultSettings><SourceLocation DefaultValue="https://beebootheboy.github.io/lky-tools/help.html"/></DefaultSettings>
   <Permissions>ReadWriteDocument</Permissions>
   <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
     <Hosts><Host xsi:type="Workbook"><DesktopFormFactor>
@@ -19,39 +19,15 @@
       <ExtensionPoint xsi:type="PrimaryCommandSurface">
         <CustomTab id="LKY.Tab">
           <Group id="LKY.Photos"><Label resid="Photos"/><Icon><bt:Image size="16" resid="Photo16"/><bt:Image size="32" resid="Photo32"/><bt:Image size="80" resid="Photo80"/></Icon>
-            <Control xsi:type="Button" id="LKY.Btn.Photo">
+            <Control xsi:type="Button" id="LKY.Btn.Show">
               <Label resid="PhotoLabel"/><Supertip><Title resid="PhotoLabel"/><Description resid="PhotoTip"/></Supertip>
               <Icon><bt:Image size="16" resid="Photo16"/><bt:Image size="32" resid="Photo32"/><bt:Image size="80" resid="Photo80"/></Icon>
-              <Action xsi:type="ShowTaskpane"><TaskpaneId>LKY.PhotoPane</TaskpaneId><SourceLocation resid="PhotoUrl"/></Action>
+              <Action xsi:type="ExecuteFunction"><FunctionName>showPics</FunctionName></Action>
             </Control>
-            <Control xsi:type="Button" id="LKY.Btn.Toggle">
+            <Control xsi:type="Button" id="LKY.Btn.Hide">
               <Label resid="ToggleLabel"/><Supertip><Title resid="ToggleLabel"/><Description resid="ToggleTip"/></Supertip>
               <Icon><bt:Image size="16" resid="Toggle16"/><bt:Image size="32" resid="Toggle32"/><bt:Image size="80" resid="Toggle80"/></Icon>
-              <Action xsi:type="ExecuteFunction"><FunctionName>togglePhotos</FunctionName></Action>
-            </Control>
-          </Group>
-          <Group id="LKY.Applicants"><Label resid="Applicants"/><Icon><bt:Image size="16" resid="Photo16"/><bt:Image size="32" resid="Photo32"/><bt:Image size="80" resid="Photo80"/></Icon>
-            <Control xsi:type="Button" id="LKY.Btn.Find">
-              <Label resid="FindLabel"/><Supertip><Title resid="FindLabel"/><Description resid="FindTip"/></Supertip>
-              <Icon><bt:Image size="16" resid="Find16"/><bt:Image size="32" resid="Find32"/><bt:Image size="80" resid="Find80"/></Icon>
-              <Action xsi:type="ShowTaskpane"><TaskpaneId>LKY.FindPane</TaskpaneId><SourceLocation resid="FindUrl"/></Action>
-            </Control>
-            <Control xsi:type="Button" id="LKY.Btn.Files">
-              <Label resid="FilesLabel"/><Supertip><Title resid="FilesLabel"/><Description resid="FilesTip"/></Supertip>
-              <Icon><bt:Image size="16" resid="Files16"/><bt:Image size="32" resid="Files32"/><bt:Image size="80" resid="Files80"/></Icon>
-              <Action xsi:type="ExecuteFunction"><FunctionName>goFiles</FunctionName></Action>
-            </Control>
-          </Group>
-          <Group id="LKY.Worksheet"><Label resid="Worksheet"/><Icon><bt:Image size="16" resid="Photo16"/><bt:Image size="32" resid="Photo32"/><bt:Image size="80" resid="Photo80"/></Icon>
-            <Control xsi:type="Button" id="LKY.Btn.Filter">
-              <Label resid="FilterLabel"/><Supertip><Title resid="FilterLabel"/><Description resid="FilterTip"/></Supertip>
-              <Icon><bt:Image size="16" resid="Filter16"/><bt:Image size="32" resid="Filter32"/><bt:Image size="80" resid="Filter80"/></Icon>
-              <Action xsi:type="ExecuteFunction"><FunctionName>clearFilters</FunctionName></Action>
-            </Control>
-            <Control xsi:type="Button" id="LKY.Btn.Freeze">
-              <Label resid="FreezeLabel"/><Supertip><Title resid="FreezeLabel"/><Description resid="FreezeTip"/></Supertip>
-              <Icon><bt:Image size="16" resid="Freeze16"/><bt:Image size="32" resid="Freeze32"/><bt:Image size="80" resid="Freeze80"/></Icon>
-              <Action xsi:type="ExecuteFunction"><FunctionName>freezeHeader</FunctionName></Action>
+              <Action xsi:type="ExecuteFunction"><FunctionName>hidePics</FunctionName></Action>
             </Control>
           </Group>
           <Label resid="TabLabel"/>
@@ -66,43 +42,19 @@
         <bt:Image id="Toggle16" DefaultValue="https://beebootheboy.github.io/lky-tools/Toggle16.png"/>
         <bt:Image id="Toggle32" DefaultValue="https://beebootheboy.github.io/lky-tools/Toggle32.png"/>
         <bt:Image id="Toggle80" DefaultValue="https://beebootheboy.github.io/lky-tools/Toggle80.png"/>
-        <bt:Image id="Find16" DefaultValue="https://beebootheboy.github.io/lky-tools/Find16.png"/>
-        <bt:Image id="Find32" DefaultValue="https://beebootheboy.github.io/lky-tools/Find32.png"/>
-        <bt:Image id="Find80" DefaultValue="https://beebootheboy.github.io/lky-tools/Find80.png"/>
-        <bt:Image id="Files16" DefaultValue="https://beebootheboy.github.io/lky-tools/Files16.png"/>
-        <bt:Image id="Files32" DefaultValue="https://beebootheboy.github.io/lky-tools/Files32.png"/>
-        <bt:Image id="Files80" DefaultValue="https://beebootheboy.github.io/lky-tools/Files80.png"/>
-        <bt:Image id="Filter16" DefaultValue="https://beebootheboy.github.io/lky-tools/Filter16.png"/>
-        <bt:Image id="Filter32" DefaultValue="https://beebootheboy.github.io/lky-tools/Filter32.png"/>
-        <bt:Image id="Filter80" DefaultValue="https://beebootheboy.github.io/lky-tools/Filter80.png"/>
-        <bt:Image id="Freeze16" DefaultValue="https://beebootheboy.github.io/lky-tools/Freeze16.png"/>
-        <bt:Image id="Freeze32" DefaultValue="https://beebootheboy.github.io/lky-tools/Freeze32.png"/>
-        <bt:Image id="Freeze80" DefaultValue="https://beebootheboy.github.io/lky-tools/Freeze80.png"/>
       </bt:Images>
       <bt:Urls>
-        <bt:Url id="CommandsUrl" DefaultValue="https://beebootheboy.github.io/lky-tools/commands.html"/>
-        <bt:Url id="PhotoUrl" DefaultValue="https://beebootheboy.github.io/lky-tools/pane.html"/>
-        <bt:Url id="FindUrl" DefaultValue="https://beebootheboy.github.io/lky-tools/pane.html?view=find"/>
+        <bt:Url id="CommandsUrl" DefaultValue="https://beebootheboy.github.io/lky-tools/pics.html"/>
       </bt:Urls>
       <bt:ShortStrings>
         <bt:String id="TabLabel" DefaultValue="LKY Tools"/>
         <bt:String id="Photos" DefaultValue="Photos"/>
-        <bt:String id="Applicants" DefaultValue="Applicants"/>
-        <bt:String id="Worksheet" DefaultValue="Worksheet"/>
-        <bt:String id="PhotoLabel" DefaultValue="Photo zoom"/>
-        <bt:String id="ToggleLabel" DefaultValue="Show or hide"/>
-        <bt:String id="FindLabel" DefaultValue="Find applicant"/>
-        <bt:String id="FilesLabel" DefaultValue="Go to files"/>
-        <bt:String id="FilterLabel" DefaultValue="Clear filters"/>
-        <bt:String id="FreezeLabel" DefaultValue="Freeze header"/>
+        <bt:String id="PhotoLabel" DefaultValue="Show pic"/>
+        <bt:String id="ToggleLabel" DefaultValue="Hide pic"/>
       </bt:ShortStrings>
       <bt:LongStrings>
-        <bt:String id="PhotoTip" DefaultValue="View the active row's photo and zoom inside Excel."/>
-        <bt:String id="ToggleTip" DefaultValue="Toggle the shared photo column and adjust row heights."/>
-        <bt:String id="FindTip" DefaultValue="Search by applicant name or response ID."/>
-        <bt:String id="FilesTip" DefaultValue="Select the attachment cells for the active applicant."/>
-        <bt:String id="FilterTip" DefaultValue="Remove the filters from the masterlist."/>
-        <bt:String id="FreezeTip" DefaultValue="Keep only the first row frozen while scrolling."/>
+        <bt:String id="PhotoTip" DefaultValue="Show photos and move to column A on this row."/>
+        <bt:String id="ToggleTip" DefaultValue="Hide photos and compact rows for everyone."/>
       </bt:LongStrings>
     </Resources>
   </VersionOverrides>
