@@ -18,7 +18,7 @@ function batches(types, files, show, start) {
 }
 async function setPics(show) {
   if(Office.context.document.mode!==Office.DocumentMode.ReadWrite) throw Error("edit");
-  const focusRow=await Excel.run(async ctx=>{
+  let sheetName="";const focusRow=await Excel.run(async ctx=>{
     const book=ctx.workbook, sh=book.worksheets.getActiveWorksheet();
     sh.load("name");
     const header=sh.getRange("A1:AR1").load("values");
@@ -27,8 +27,8 @@ async function setPics(show) {
     const layout=sh.getRange("A1").format.load("columnWidth");
     const used=sh.getRange("B:B").getUsedRangeOrNullObject(true).load("rowIndex,rowCount");
     await ctx.sync();
-    const h=header.values[0];
-    if(sh.name!=="Masterlist"||h[0]!=="Photo"||h[1]!=="Response ID"||h[3]!=="Name"||h[43]!=="RepeatApplicant"||used.isNullObject)throw Error("sheet");
+    sheetName=sh.name;const h=header.values[0];
+    if(!(sh.name==="Masterlist"||/^Unique \(\d+\)$/.test(sh.name))||h[0]!=="Photo"||h[1]!=="Response ID"||h[3]!=="Name"||h[43]!=="RepeatApplicant"||used.isNullObject)throw Error("sheet");
     const end=used.rowIndex+used.rowCount;
     const changing=col.columnHidden===show || (show && Math.abs(layout.columnWidth-122)>1);
     if(changing){
@@ -77,7 +77,7 @@ async function setPics(show) {
   if(focusRow){
     await new Promise(resolve=>setTimeout(resolve,150));
     await Excel.run(async ctx=>{
-      ctx.workbook.worksheets.getItem('Masterlist').getRange('A'+focusRow).select();
+      ctx.workbook.worksheets.getItem(sheetName).getRange('A'+focusRow).select();
       await ctx.sync();
     });
   }
@@ -113,7 +113,7 @@ function showPics(event){return runPics(event,true);}
 function hidePics(event){return runPics(event,false);}
 const state=new URLSearchParams(location.search).get("status");
 if(state){
-  const messages={shown:"Pics shown",hidden:"Pics hidden",edit:"Editing access required",sheet:"Open the Masterlist sheet",failed:"Could not change photos. Check workbook access."};
+  const messages={shown:"Pics shown",hidden:"Pics hidden",edit:"Editing access required",sheet:"Open the Unique sheet",failed:"Could not change photos. Check workbook access."};
   document.getElementById("message").textContent=messages[state]||"LKY Tools";
   Office.onReady(()=>setTimeout(()=>Office.context.ui.messageParent("close"),state==="shown"||state==="hidden"?1050:3200));
 }else{
