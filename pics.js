@@ -21,21 +21,22 @@ async function setPics(show) {
   let sheetName="";const focusRow=await Excel.run(async ctx=>{
     const book=ctx.workbook, sh=book.worksheets.getActiveWorksheet();
     sh.load("name");
-    const header=sh.getRange("A1:AR1").load("values");
+    const header=sh.getRange("A1:AV1").load("values");
     const active=book.getActiveCell().load("rowIndex,columnIndex");
     const col=sh.getRange("A:A").load("columnHidden");
     const layout=sh.getRange("A1").format.load("columnWidth");
     const used=sh.getRange("B:B").getUsedRangeOrNullObject(true).load("rowIndex,rowCount");
     await ctx.sync();
     sheetName=sh.name;const h=header.values[0];
-    if(!(sh.name==="Masterlist"||/^Unique \(\d+\)$/.test(sh.name))||h[0]!=="Photo"||h[1]!=="Response ID"||h[3]!=="Name"||h[43]!=="RepeatApplicant"||used.isNullObject)throw Error("sheet");
+    const review=/^Unique \(\d+\)$/.test(sh.name)&&h[0]==="Photo"&&h[1]==="Name"&&h[2]==="Valid/Invalid/check"&&h[13]==="Response ID"&&h[47]==="Remarks";
+    if((!review&&(!(sh.name==="Masterlist"||/^Unique \(\d+\)$/.test(sh.name))||h[0]!=="Photo"||h[1]!=="Response ID"||h[3]!=="Name"||h[43]!=="RepeatApplicant"))||used.isNullObject)throw Error("sheet");
     const end=used.rowIndex+used.rowCount;
     const changing=col.columnHidden===show || (show && Math.abs(layout.columnWidth-122)>1);
     if(changing){
       if(end>1){
         const photos=sh.getRange("A2:A"+end);
         if(show)photos.load("valueTypes");
-        const files=sh.getRange("AK2:AM"+end).load("values");
+        const files=sh.getRange((review?"K2:M":"AK2:AM")+end).load("values");
         await ctx.sync();
         const groups=batches(show?photos.valueTypes:null,files.values,show,2);
         for(const [height,ranges] of groups){
@@ -45,7 +46,7 @@ async function setPics(show) {
             area.format.rowHeight=height;
           }
         }
-        if(show){
+        if(show&&!review){
           const grid=sh.getRange("A2:AR"+end).format.borders;
           for(const side of ["EdgeTop","EdgeBottom","EdgeLeft","EdgeRight","InsideVertical","InsideHorizontal"]){
             if(side==="InsideHorizontal" && end===2)continue;
@@ -121,3 +122,4 @@ if(state){
   Office.actions.associate("hidePics",hidePics);
   Office.onReady(()=>{});
 }
+
