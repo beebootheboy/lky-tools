@@ -1,1 +1,32 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><title>LKY Tools</title><style>body{font:600 18px/1.4 "Segoe UI",sans-serif;color:#065b45;text-align:center;margin:0;display:grid;min-height:100vh;place-items:center}</style><script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script></head><body><div role="status" id="message"></div><script src="pics.js?v=151"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LKY Tools</title>
+<style>
+body{font:600 18px/1.4 "Segoe UI",sans-serif;color:#065b45;text-align:center;margin:0;display:grid;min-height:100vh;place-items:center}
+#start{width:82%}
+#start progress{width:100%;height:10px;accent-color:#087b58;display:block;margin-top:10px}
+#message:empty,#message:not(:empty)+#start{display:none}
+</style>
+<link rel="preload" href="https://appsforoffice.microsoft.com/lib/1/hosted/office.js" as="script">
+<link rel="preload" href="pics.js?v=151" as="script">
+</head>
+<body>
+<div role="status" id="message"></div>
+<div id="start" role="status" hidden>
+<div id="caption"></div>
+<progress aria-labelledby="caption"></progress>
+</div>
+<script>
+(function () {
+  const phase = new URLSearchParams(location.search).get("status");
+  if (phase !== "showing" && phase !== "hiding") return;
+  document.getElementById("caption").textContent = phase === "showing" ? "Showing pics..." : "Hiding pics...";
+  document.getElementById("start").hidden = false;
+})();
+</script>
+<script defer src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<script defer src="pics.js?v=151"></script>
+</body>
+</html>
