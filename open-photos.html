@@ -334,7 +334,52 @@ async function expandAttachment(file,address){
   cellMessage({lkyCell:"expand",key,address,file});
  });
 }
+let activePage=null,nativeQueue=Promise.resolve();
+function nativePage(e,step=0,zoom=0){
+ const target=e?.address?.split('!').pop().replaceAll('$','')||'';
+ const job=nativeQueue.then(()=>Excel.run(async ctx=>{
+ const sheet=ctx.workbook.worksheets.getItem(e.worksheetId);
+ const marker=sheet.getRange('AZ1').load('values');
+ const addr=/^([LMO])([1-9][0-9]*)$/.exec(target);
+ const cell=addr?sheet.getRange(target).load('formulas'):null;
+ if(cell)cell.format.load('rowHeight,columnWidth');
+ await ctx.sync();
+ if(marker.values[0][0]!=='Preview page')return false;
+ const formula=cell?.formulas[0][0]||'';
+ const match=/INDEX\(\$([A-Z]+)\d+:\$([A-Z]+)\d+,1,VALUE\(MID\(\$AZ/i.exec(formula);
+ const num=x=>Array.from(x).reduce((a,c)=>a*26+c.charCodeAt(0)-64,0);
+ const old=activePage; if(!old&&!match)return false;
+ if((step||zoom)&&old?.target!==target)return true;
+ if(old&&old.target!==target){
+ const prev=sheet.getRange(old.target);
+ prev.format.rowHeight=old.height;prev.format.columnWidth=old.width;
+ sheet.getRange('AZ'+old.row).values=[['Close']];
+ }
+ let next=null;
+ if(match){
+ const max=num(match[2])-num(match[1])+1;
+ const same=old?.target===target;
+ const row=addr[2],height=same?old.height:(cell.format.rowHeight===385?153:cell.format.rowHeight),width=same?old.width:cell.format.columnWidth;
+ const page=Math.max(1,Math.min(max,(same?old.page:1)+step));
+ const size=Math.max(180,Math.min(408,(same?old.size:375)+zoom));
+ if(!same||zoom){cell.format.rowHeight=size;cell.format.columnWidth=Math.max(width,size*.8)}
+ if(!same||page!==old.page)sheet.getRange('AZ'+row).values=[[addr[1]+page]];
+ next={target,row,height,width,page,size,event:{worksheetId:e.worksheetId,address:target}};
+ }
+ await ctx.sync();activePage=next;
+ for(let f=window,n=0;n<8&&f.parent!==f;n++){f=f.parent;f.postMessage({tag:'lky-native-pages',active:!!next},'https://excel.officeapps.live.com')}
+ return !!next
+ }));
+ nativeQueue=job.catch(()=>false);return nativeQueue
+}
+addEventListener('message',e=>{
+ if(e.origin!=='https://excel.officeapps.live.com'||e.data?.tag!=='lky-native-step'||!activePage)return;
+ if(![-1,1].includes(e.data.step))return;
+ nativePage(activePage.event,e.data.zoom?0:e.data.step,e.data.zoom?30*e.data.step:0)
+});
+
 async function selected(e){
+ if(await nativePage(e)){++epoch;return;}
  cellMessage({lkyCell:"reset"});
  const ticket=++epoch;
  const match=/^\$?([LMOP])\$?([1-9]\d*)$/.exec(e.address.split("!").pop());
@@ -414,7 +459,10 @@ async function listen(){
  try{
  await Excel.run(async ctx=>{
  const target=await reviewSheet(ctx);if(!target)return;
+ const sheet=target.sheet.load("id"),current=ctx.workbook.getSelectedRange().load("address"),active=ctx.workbook.worksheets.getActiveWorksheet().load("id");
  watch=target.sheet.onSelectionChanged.add(selected);
+ await ctx.sync();
+ if(active.id===sheet.id)nativePage({worksheetId:sheet.id,address:current.address});
  await ctx.sync();
  });
  if(watch){
