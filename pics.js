@@ -104,79 +104,19 @@ function report(state){
   });
 }
 async function runPics(event,show){
-  let dialog,ready=false,result="",closed=false,timer,release;
-  const done=new Promise(resolve=>release=resolve);
-  function close(){
-    if(closed)return;
-    closed=true;
-    clearTimeout(timer);
-    try{if(dialog)dialog.close();}catch(_){}
-    release();
-  }
-  function update(){
-    if(!closed&&ready&&result){
-      try{dialog.messageChild(result);}catch(_){close();}
-    }
-  }
   try{
-    const ui=Office.context.ui;
-    if(!Office.context.requirements.isSetSupported("DialogApi","1.2")){
-      try{await setPics(show);result=show?"shown":"hidden";}
-      catch(e){result=["edit","sheet"].includes(e.message)?e.message:"failed";}
-      await report(result);
-      return;
-    }
-    try{
-      const url=new URL("pics.html?status="+(show?"showing":"hiding"),location.href);
-      ui.displayDialogAsync(url.href,{height:14,width:26,displayInIframe:true},r=>{
-        if(r.status!==Office.AsyncResultStatus.Succeeded)return close();
-        dialog=r.value;
-        if(closed){dialog.close();return;}
-        dialog.addEventHandler(Office.EventType.DialogEventReceived,close);
-        dialog.addEventHandler(Office.EventType.DialogMessageReceived,e=>{
-          if(e.message==="ready"){ready=true;update();}
-          if(e.message==="close")close();
-        });
-      });
-    }catch(_){close();}
-    try{await setPics(show);result=show?"shown":"hidden";}
-    catch(e){result=["edit","sheet"].includes(e.message)?e.message:"failed";}
-    if(!closed){timer=setTimeout(close,7000);update();}
-    await done;
-  }finally{close();event.completed();}
+    let state=show?"shown":"hidden";
+    try{await setPics(show);}catch(e){state=["edit","sheet"].includes(e.message)?e.message:"failed";}
+    await report(state);
+  }finally{event.completed();}
 }
 function showPics(event){return runPics(event,true);}
 function hidePics(event){return runPics(event,false);}
 const state=new URLSearchParams(location.search).get("status");
 if(state){
   const messages={requested:"Request saved. Check the sheet after Power Automate finishes.",pending:"A request is already pending. Retry in five minutes.",wrong:"Open the permanent master worksheet in Editing mode.",shown:"Pics shown",hidden:"Pics hidden",edit:"Editing access required",sheet:"Open the Unique sheet",failed:"Could not change photos. Check workbook access."};
-  if(["showing","hiding","shown","hidden"].includes(state)){
-    const msg=document.getElementById("message");
-    msg.style.width="82%";
-    const label=document.createElement("div"),bar=document.createElement("progress");
-    bar.style.cssText="width:100%;height:10px;accent-color:#087b58;display:block;margin-top:10px";
-    msg.append(label,bar);
-    function render(value){
-      const busy=value==="showing"||value==="hiding";
-      label.textContent=busy?(value==="showing"?"Showing pics...":"Hiding pics..."):messages[value]||messages.failed;
-      bar.setAttribute("aria-label",label.textContent);
-      if(busy)return;
-      const ok=value==="shown"||value==="hidden";
-      if(ok)bar.value=1;
-      else{bar.hidden=true;bar.style.display="none";msg.style.color="#ad2727";}
-      setTimeout(()=>Office.context.ui.messageParent("close"),ok?1350:3200);
-    }
-    Office.onReady(()=>{
-      render(state);
-      if(state==="showing"||state==="hiding"){
-        Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived,
-          e=>render(e.message),()=>Office.context.ui.messageParent("ready"));
-      }
-    });
-  }else{
   document.getElementById("message").textContent=messages[state]||"LKY Tools";
   Office.onReady(()=>setTimeout(()=>Office.context.ui.messageParent("close"),state==="shown"||state==="hidden"?1050:3200));
-  }
 }else{
   Office.actions.associate("regenerate",event=>requestReview("regenerate",event)); Office.actions.associate("eligibility",event=>requestReview("eligibility",event)); Office.actions.associate("showPics",showPics);
   Office.actions.associate("hidePics",hidePics);
