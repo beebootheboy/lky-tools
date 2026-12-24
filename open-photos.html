@@ -61,14 +61,19 @@ async function runPics(event,show){
 function showPics(event){return runPics(event,true);}
 function hidePics(event){return runPics(event,false);}
 const state=new URLSearchParams(location.search).get("status");
-if(state){
+if(new URLSearchParams(location.search).get("picker")==="1"){
+ Office.onReady(()=>Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived,e=>{
+  if(e.origin&&e.origin!==location.origin)return;
+  showLinks(JSON.parse(e.message));
+ },()=>Office.context.ui.messageParent("ready",{targetOrigin:location.origin})));
+}else if(state){
   const messages={requested:"Request saved. Check the sheet after Power Automate finishes.",pending:"A request is already pending. Retry in five minutes.",wrong:"Open the permanent master worksheet in Editing mode.",shown:"Pics shown",hidden:"Pics hidden",edit:"Editing access required",sheet:"Open the Unique sheet",failed:"Could not change photos. Check workbook access."};
   document.getElementById("message").textContent=messages[state]||"LKY Tools";
   Office.onReady(()=>setTimeout(()=>Office.context.ui.messageParent("close"),state==="shown"||state==="hidden"?1050:3200));
 }else{
   Office.actions.associate("regenerate",event=>requestReview("regenerate",event)); Office.actions.associate("eligibility",event=>requestReview("eligibility",event)); Office.actions.associate("showPics",showPics);
   Office.actions.associate("hidePics",hidePics);
-  Office.onReady(openPhotos);
+  Office.onReady(async()=>{await openPhotos();await listen();});
 }
 
 
@@ -134,6 +139,114 @@ async function openPhotos(){
       await ctx.sync();
     });
   }catch(_){console.warn("Use Show pic on the Unique sheet");}
+}
+
+const types={L:"Passport Size Photo",M:"Personal Information Attachment",O:"Testimonial & Other Supporting Documents (optional)"};
+let epoch=0,popup,watch;
+function filesFor(kind,id,labels,paths,registry){
+ const files=labels.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ if(!types[kind]||files.length<2||!/^[a-f0-9]{24}$/i.test(id))return [];
+ const item=registry.split(";").find(x=>x.startsWith(id+":"));
+ const number=item?.split(":")[1].split(",").find(x=>x[0]===kind)?.slice(1);
+ if(!number||!/^\d+$/.test(number))return [];
+ for(const raw of paths){
+  if(!raw)continue;
+  try{
+   const u=new URL(raw);
+   if(u.protocol!=="https:"||!u.hostname.endsWith(".sharepoint.com")||u.username||u.password||u.port)continue;
+   const marker="/"+id+"/",i=u.pathname.indexOf(marker);
+   if(i<0)continue;
+   const base=u.origin+u.pathname.slice(0,i+marker.length)+"LKYFiles_"+number+"_1.0/";
+   return files.filter(x=>!/[\\/\x00-\x1f]/.test(x)&&x!=="."&&x!=="..").map(name=>({name,url:base+encodeURIComponent(name)}));
+  }catch{}
+ }
+ return [];
+}
+function showLinks(payload){
+ const area=document.getElementById("message");
+ area.replaceChildren();
+ document.body.style.cssText="margin:0;padding:20px;display:block;text-align:left;color:#183448;font:14px Segoe UI,sans-serif";
+ const title=document.createElement("h2");title.textContent=payload.title;area.append(title);
+ for(const file of payload.files){
+  const u=new URL(file.url);
+  if(u.protocol!=="https:"||!u.hostname.endsWith(".sharepoint.com"))continue;
+  const a=document.createElement("a");a.textContent=file.name;a.href=u.href;a.target="_blank";a.rel="noopener noreferrer";
+  a.style.cssText="display:block;padding:12px 2px;color:#075b91;overflow-wrap:anywhere;border-bottom:1px solid #dae4ea";
+  area.append(a);
+ }
+}
+function picker(payload,ticket){
+ if(popup)popup.close();
+ popup=null;
+ showLinks(payload);
+ Office.context.ui.displayDialogAsync(new URL("open-photos.html?picker=1",location.href).href,{height:46,width:38,displayInIframe:true},result=>{
+  if(result.status!==Office.AsyncResultStatus.Succeeded)return;
+  const d=result.value;if(ticket!==epoch){d.close();return}
+  popup=d;
+  d.addEventHandler(Office.EventType.DialogMessageReceived,e=>{
+   if(e.message==="ready"&&ticket===epoch)d.messageChild(JSON.stringify(payload),{targetOrigin:location.origin});
+  });
+  d.addEventHandler(Office.EventType.DialogEventReceived,()=>{if(popup===d)popup=null});
+ });
+}
+async function selected(e){
+ const ticket=++epoch;
+ const match=/^\$?([LMO])\$?([1-9]\d*)$/.exec(e.address.split("!").pop());
+ if(!match||match[2]==="1")return;
+ const [,kind,row]=match;
+ try{
+ const result=await Excel.run(async ctx=>{
+  const sh=ctx.workbook.worksheets.getItem(e.worksheetId);
+  const cells=sh.getRange("L"+row+":Q"+row).load("values");
+  const head=sh.getRange(kind+"1").load("values");
+  await ctx.sync();
+  if(!String(head.values[0][0]).includes(types[kind]))return;
+  const v=cells.values[0],label=String(v[{L:0,M:1,O:3}[kind]]);
+  if(!label.includes("\n"))return;
+  const reg=ctx.workbook.names.getItemOrNullObject("LKYAttachmentFolders").load("value");
+  const neighbors=["L","M","O"].filter(k=>k!==kind).map(k=>sh.getRange(k+row).load("hyperlink"));
+  await ctx.sync();
+  
+  const id=String(v[5]||v[2]);
+  if(!/^[0-9a-f]{24}$/i.test(id))return;
+  const key="LKYDocs_"+id+"_"+kind;
+  const props=ctx.workbook.properties.custom;
+  const meta=props.getItemOrNullObject(key).load("value");
+  await ctx.sync();
+  if(!meta.isNullObject){
+    const count=Number(meta.value);
+    if(!Number.isInteger(count)||count<1||count>1000)return;
+    const buf=Array.from({length:count},(_,j)=>props.getItem(key+"_"+j).load("value"));
+    await ctx.sync();
+    const urls=JSON.parse(buf.map(p=>p.value).join(""));
+    const labels=label.split(/\r?\n/).filter(Boolean);
+    if(urls.length!==labels.length)return;
+    const files=urls.map((url,j)=>{
+      const u=new URL(url),name=labels[j].trim();
+      if(u.protocol!=="https:"||!u.hostname.endsWith(".sharepoint.com")||!u.pathname.includes("/"+id+"/")||decodeURIComponent(u.pathname.split("/").pop())!==name)throw Error("path");
+      return {url,name};
+    });
+    return {title:types[kind],files};
+  }
+  if(reg.isNullObject)return;
+  const files=filesFor(kind,String(v[5]||v[2]),label,neighbors.map(c=>c.hyperlink?.address),String(reg.value));
+  if(files.length>1)return {title:types[kind],files};
+ });
+ if(result&&ticket===epoch)picker(result,ticket);
+ }catch{console.warn("Attachment lookup unavailable")}
+}
+async function listen(){
+ try{
+ await Excel.run(async ctx=>{
+ const target=await reviewSheet(ctx);if(!target)return;
+ watch=target.sheet.onSelectionChanged.add(selected);
+ await ctx.sync();
+ });
+ if(watch){
+ document.getElementById("message").textContent="Select a cell with multiple attachments to see its files.";
+ await Office.addin.setStartupBehavior(Office.StartupBehavior.load);
+ }
+ }catch{document.getElementById("message").textContent=watch?"Attachment picker active for this session.":"Attachment picker unavailable."}
 }
 
 </script></body></html>
