@@ -66,7 +66,7 @@ main.addEventListener("dblclick",e=>{
  if(e.target.tagName!=="IMG"||!main.clientWidth)return;
  size(zoom===100?Math.max(50,e.target.naturalWidth*100/main.clientWidth):100);
 });
-function reset() { releaseGrip();
+function reset() { releaseGrip(); document.querySelector("#direct")?.remove();
   $("#source").hidden=true; $("#source").removeAttribute("href");
   main.scrollTop=0; main.scrollLeft=0;
   job?.abort();
@@ -124,6 +124,39 @@ let mapping="";async function matchedPages(path, sig) {
   await showPages(base.href, Number(count), sig);
   return true;
 }
+
+async function directPreview(file,id,sig){
+ const endpoint=resolveFile(file.url,file.name,id);
+ const url=new URL(file.url);url.search='';url.hash='';
+ const pdf=/\.pdf$/i.test(file.name);
+ const word=/\.docx?$/i.test(file.name);
+ if(!pdf&&!word)return;
+ main.replaceChildren();bar.hidden=false;bar.removeAttribute('value');tell('Reading original from SharePoint…');
+ let access='Direct read unavailable';
+ for(const src of [url.href,endpoint]){
+  try{
+   const res=await fetch(src,{credentials:'include',signal:sig,cache:'no-store',referrerPolicy:'no-referrer',redirect:'error'});
+   if(!res.ok)continue;
+   const blob=await res.blob();
+   const head=new Uint8Array(await blob.slice(0,5).arrayBuffer());sig.throwIfAborted();
+   if(pdf?String.fromCharCode(...head)!=='%PDF-':!(head[0]===80&&head[1]===75||head[0]===208&&head[1]===207))continue;
+   access='Original read '+blob.size+' bytes';
+   if(pdf){const obj=URL.createObjectURL(blob.slice(0,blob.size,'application/pdf'));sig.addEventListener('abort',()=>URL.revokeObjectURL(obj),{once:true});url.href=obj;}
+   break;
+  }catch{sig.throwIfAborted()}
+ }
+ sig.throwIfAborted();
+ const frame=document.createElement('iframe');
+ frame.referrerPolicy='no-referrer';frame.style.cssText='border:0;display:block;width:100%;height:100%';
+ frame.title=pdf?'SharePoint PDF original':'SharePoint Word original';
+ if(word){
+  const view=new URL('/teams/yh2/_layouts/15/Doc.aspx',host);
+  view.searchParams.set('sourcedoc',decodeURIComponent(url.pathname));view.searchParams.set('action','embedview');
+  frame.src=view.href;
+ }else frame.src=url.href+'#view=FitH';
+ frame.onload=()=>{if(!sig.aborted)bar.hidden=true};
+ main.replaceChildren(frame);tell(access+' • If blank, choose Original');
+}
 async function display(file, id, sig) {
   const path = new URL(resolveFile(file.url, file.name, id)).searchParams.get("@p").slice(1, -1).replaceAll("''", "'");
   sig.throwIfAborted();
@@ -137,7 +170,13 @@ async function display(file, id, sig) {
   tell("Loading original…");
   const image=/[.](png|jpe?g|gif|webp|bmp|avif)$/i.test(file.name);
   try{
-    if(!image && await matchedPages(path,sig))return;
+
+    if(!image && /[.](pdf|docx?)$/i.test(file.name)){
+      const b=document.createElement('button');b.id='direct';b.textContent='Direct';b.title='Try the original without prepared pages';link.after(b);
+      b.onclick=()=>{b.disabled=true;directPreview(file,id,sig).catch(()=>{if(!sig.aborted)tell('Choose Original')})};
+      if(await matchedPages(path,sig))return;
+      sig.throwIfAborted();b.click();return;
+    }
     sig.throwIfAborted();
     if(image){
       const im=new Image();
