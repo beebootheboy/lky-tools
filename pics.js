@@ -16,7 +16,10 @@ async function setPics(show){
     const end=used.rowIndex+used.rowCount;
     sh.getRange("A:A").columnHidden=!show;
     if(end>1)sh.getRange("A2:A"+end).format.rowHeight=show?153:24;
-    if(show)sh.getRange("A"+(active.rowIndex+1)).select();
+    if(show)sh.getRange("B"+(active.rowIndex+1)).select();
+    await ctx.sync();
+    if(!show)return;
+    sh.getRange("A"+(active.rowIndex+1)).select();
     await ctx.sync();
   });
 }
