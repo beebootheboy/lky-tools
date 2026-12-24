@@ -25,6 +25,36 @@ var job;
 var zoom = 100;
 var auth = true;
 let grip=null;
+const handButton=document.querySelector('#handMode');
+let handOn=true;
+function syncHand(){
+ const layer=main.querySelector('.handSurface');
+ handButton.hidden=!layer;
+ handButton.textContent=handOn?'Hand on':'Hand off';
+ handButton.setAttribute('aria-pressed',String(handOn));
+ handButton.title=handOn?'Turn off to select text or use Microsoft controls':'Turn on the baby hand to pan the preview';
+ if(layer)layer.hidden=!handOn;
+}
+handButton.onclick=()=>{releaseGrip();handOn=!handOn;syncHand()};
+new MutationObserver(syncHand).observe(main,{childList:true});
+function mountFrame(frame){
+ const wrap=document.createElement('div'),layer=document.createElement('div');
+ wrap.className='docWrap';
+ layer.className='handSurface';
+ layer.setAttribute('aria-hidden','true');
+ wrap.append(frame,layer);main.replaceChildren(wrap);
+ syncHand();
+ let timer;
+ layer.addEventListener('wheel',e=>{
+  if(grip||!handOn)return;
+  const y=e.deltaY;
+  if((y>0&&main.scrollTop+main.clientHeight<main.scrollHeight-1)||(y<0&&main.scrollTop>1))return;
+  layer.style.pointerEvents='none';
+  clearTimeout(timer);
+  timer=setTimeout(()=>{layer.style.pointerEvents=''},1350);
+ },{passive:true});
+}
+
 function releaseGrip(e){
   if(!grip || (e?.pointerId!=null && grip.id!==e.pointerId))return;
   const id=grip.id;
@@ -33,7 +63,7 @@ function releaseGrip(e){
   if(main.hasPointerCapture(id))main.releasePointerCapture(id);
 }
 main.addEventListener('pointerdown', e=>{
-  if(grip || !e.isPrimary || e.button!==0 || e.pointerType==='touch' || !e.target.closest('img,canvas'))return;
+  if(grip || !e.isPrimary || e.button!==0 || e.pointerType==='touch' || !e.target.closest('img,canvas,.handSurface'))return;
   main.setPointerCapture(e.pointerId);
   grip={id:e.pointerId,x:e.clientX,y:e.clientY,left:main.scrollLeft,top:main.scrollTop};
   main.classList.add('dragging');bend(1);
@@ -59,8 +89,8 @@ function layoutPreview(){
  main.style.setProperty('--zoom',auto?'calc(100% - 1px)':zoom+'%');
  if(f){
   const w=Math.max(1,Math.floor((main.clientWidth-1)*zoom/100));
-  f.style.width=w+'px';
-  f.style.height=(f.dataset.kind==='pdf'?Math.max(main.clientHeight,Math.ceil(w*1.47)+32):main.clientHeight)+'px';
+  f.style.width=w+'px';f.parentElement.style.width=w+'px';
+  f.style.height=(f.dataset.kind==='pdf'?Math.max(main.clientHeight,Math.ceil(w*1.47)+32):Math.max(main.clientHeight,Math.ceil(main.clientHeight*zoom/100)))+'px';
  }
  if(auto)main.scrollLeft=0;
 }
@@ -151,7 +181,7 @@ function directPreview(file,id,sig,library=false){
  frame.src=view.href;
  bar.hidden=false;bar.removeAttribute('value');
  frame.onload=()=>{if(!sig.aborted&&frame.isConnected)bar.hidden=true};
- main.replaceChildren(frame);size(100);tell(pdf?'Original PDF • SharePoint':'Microsoft viewer • If unavailable, choose Original');
+ mountFrame(frame);size(100);tell('Hand pans the preview • Turn off for document controls');
 }
 async function display(file, id, sig) {
   const path = new URL(resolveFile(file.url, file.name, id)).searchParams.get("@p").slice(1, -1).replaceAll("''", "'");
