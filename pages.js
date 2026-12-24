@@ -54,14 +54,21 @@ poses.forEach(src=>{const image=new Image();image.src=src});
 function bend(index){main.style.setProperty('--hand','url("'+poses[index]+'") 23 23, '+(index?'grabbing':'grab'))}
 bend(0);
 function size(x) {
-  zoom = Math.min(300, Math.max(50, x));
+  zoom = Math.min(1600, Math.max(50, x));
   main.style.setProperty("--zoom", zoom + "%");
-  $("#fit").textContent = zoom + "%";
+  $("#fit").textContent = Math.round(zoom) + "%";
 }
 $("#plus").onclick = () => size(zoom + 25);
 $("#minus").onclick = () => size(zoom - 25);
 $("#fit").onclick = () => size(100);
+$("#fit").title="Fit to width";
+main.addEventListener("dblclick",e=>{
+ if(e.target.tagName!=="IMG"||!main.clientWidth)return;
+ size(zoom===100?Math.max(50,e.target.naturalWidth*100/main.clientWidth):100);
+});
 function reset() { releaseGrip();
+  $("#source").hidden=true; $("#source").removeAttribute("href");
+  main.scrollTop=0; main.scrollLeft=0;
   job?.abort();
   job = new AbortController();
   main.replaceChildren();
@@ -73,7 +80,7 @@ function reset() { releaseGrip();
   return job.signal;
 }
 $("#close").onclick = reset;
-async function showPages(base, n, sig) {
+async function showPages(base, n, sig, formats="") {
   bar.hidden = false;
   bar.max = n;
   bar.value = 0;
@@ -84,7 +91,7 @@ async function showPages(base, n, sig) {
     im.alt = "Page " + i;
     im.referrerPolicy = "no-referrer";
     sig.addEventListener("abort", () => im.removeAttribute("src"), { once: true });
-    im.src = base + "page-" + i + ".jpg";
+    im.src = base + "page-" + i + (formats[i-1]==="p"?".png":".jpg");
     await im.decode();
     sig.throwIfAborted();
     if (!im.naturalWidth) throw Error();
@@ -93,11 +100,20 @@ async function showPages(base, n, sig) {
     main.append(im);
     bar.value = i;
   }
-  tell(n + " pages loaded. Drag to pan or scroll.");
+  tell(n + " pages loaded. Drag to pan. Double-click for actual pixels.");
 }
 async function pathHash(path){  const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(path))), (x) => x.toString(16).padStart(2, "0")).join("");return digest}
 let mapping="";async function matchedPages(path, sig) {
   const digest = await pathHash(path);
+  sig.throwIfAborted();
+  const key=digest.slice(0,16);
+  const pageTypes=mapping.split(";").find(v=>v.startsWith(key+":"))?.slice(17);
+  if(pageTypes && /^[pj]{1,999}$/.test(pageTypes)){
+    const folder=new URL(host);
+    folder.pathname=path.slice(0,path.lastIndexOf("/")+1).split("/").map(encodeURIComponent).join("/")+"LKYPreview_"+key+"/";
+    await showPages(folder.href,pageTypes.length,sig,pageTypes);
+    return true;
+  }
   const [expected, folder, count] = (mapping.split(";").find(v=>v.startsWith(digest+"."))?.match(/[a-f0-9]{64}\.LKYPreview_[a-f0-9]{8}\.\d{1,3}/)?.[0] || "").split(".");
   if (!expected || !/^LKYPreview_[a-f0-9]{8}$/.test(folder) || !/^\d{1,3}$/.test(count)) return false;
 
@@ -113,25 +129,42 @@ async function display(file, id, sig) {
   sig.throwIfAborted();
   main.replaceChildren();
   $("small").textContent = file.name;
-  bar.hidden = false;
-  tell("Loading SharePoint preview\u2026");
-  if (await matchedPages(path, sig)) return;
+  const original=new URL(file.url);
+  original.hash=""; original.search="";
+  const link=$("#source"); link.href=original.href; link.hidden=false;
+  main.scrollTop=0;main.scrollLeft=0;
+  bar.hidden=false;
+  tell("Loading original…");
+  const image=/[.](png|jpe?g|gif|webp|bmp|avif)$/i.test(file.name);
+  try{
+    if(!image && await matchedPages(path,sig))return;
+    sig.throwIfAborted();
+    if(image){
+      const im=new Image();
+      im.referrerPolicy="no-referrer";
+      sig.addEventListener("abort",()=>im.removeAttribute("src"),{once:true});
+      im.src=original.href;
+      await im.decode();sig.throwIfAborted();
+      im.alt="Original image "+im.naturalWidth+" x "+im.naturalHeight;
+      main.append(im);bar.max=1;bar.value=1;tell(im.alt);return;
+    }
+    if(/[.]pdf$/i.test(file.name)){
+      const frame=document.createElement('iframe');
+      frame.title="Original PDF from SharePoint";
+      frame.referrerPolicy="no-referrer";
+      frame.style.cssText="border:0;display:block;width:100%;height:100%";
+      frame.onload=()=>{if(!sig.aborted)bar.hidden=true};
+      frame.src=original.href+"#view=FitH";
+      main.append(frame);
+      tell("Use PDF controls to zoom. If blocked, choose Original.");
+      return;
+    }
+  }catch(err){sig.throwIfAborted();}
   sig.throwIfAborted();
-  const image = /\.(png|jpe?g|gif|webp)$/i.test(file.name);
-  const preview = new URL("/teams/yh2/_layouts/15/getpreview.ashx", host);
-  preview.search = "?path=" + encodeURIComponent(path) + "&resolution=6";
-  const src = image ? new URL(file.url).origin + new URL(file.url).pathname : preview.href;
-  const im = new Image();
-  im.referrerPolicy = "no-referrer";
-  im.alt = "Attachment preview";
-  sig.addEventListener("abort", () => im.removeAttribute("src"), { once: true });
-  im.src = src;
-  await im.decode();
-  sig.throwIfAborted();
-  main.append(im);
-  bar.max = 1;
-  bar.value = 1;
-  tell(image ? "Original image" : "First page only");
+  bar.hidden=true;
+  const a=link.cloneNode(true);a.removeAttribute("id");a.textContent="Open original in SharePoint";
+  main.append(a);
+  tell("Full page preview unavailable. Open the original file.");
 }
 function filesFor(kind, id, labels, paths, registry) {
   const files = labels.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
