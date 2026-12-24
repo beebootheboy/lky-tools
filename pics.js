@@ -1,12 +1,12 @@
 "use strict";
 async function setPics(show){
   if(Office.context.document.mode!==Office.DocumentMode.ReadWrite)throw Error("edit");
-  await Excel.run(async ctx=>{
+  const focus=await Excel.run(async ctx=>{
     const book=ctx.workbook,sh=book.worksheets.getActiveWorksheet();
     sh.load("name");
     const header=sh.getRange("A1:D1").load("values");
     const used=sh.getRange("B:B").getUsedRangeOrNullObject(true).load("rowIndex,rowCount");
-    const active=show?book.getActiveCell().load("rowIndex"):null;
+    const active=book.getActiveCell().load("rowIndex,columnIndex");
     await ctx.sync();
     const h=header.values[0];
     const unique=/^Unique [(][0-9]+[)]$/.test(sh.name);
@@ -14,14 +14,20 @@ async function setPics(show){
     const master=(unique||sh.name==="Masterlist")&&h[1]==="Response ID"&&h[3]==="Name";
     if(used.isNullObject||h[0]!=="Photo"||!(review||master))throw Error("sheet");
     const end=used.rowIndex+used.rowCount;
+    if(show||active.columnIndex===0)sh.getRange("B"+(active.rowIndex+1)).select();
     sh.getRange("A:A").columnHidden=!show;
     if(end>1)sh.getRange("A2:A"+end).format.rowHeight=show?153:24;
-    if(show)sh.getRange("B"+(active.rowIndex+1)).select();
     await ctx.sync();
-    if(!show)return;
-    sh.getRange("A"+(active.rowIndex+1)).select();
-    await ctx.sync();
+    return show?{sheet:sh.name,row:active.rowIndex+1}:null;
   });
+  if(focus){
+    await new Promise(resolve=>setTimeout(resolve,150));
+    await Excel.run(async ctx=>{
+      const sh=ctx.workbook.worksheets.getItem(focus.sheet);
+      sh.getRange("A"+focus.row).select();
+      await ctx.sync();
+    });
+  }
 }
 function report(state){
   return new Promise(resolve=>{
