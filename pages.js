@@ -66,8 +66,8 @@ async function showPages(base, n, sig) {
   }
   tell(n + " pages loaded. Scroll to read.");
 }
-async function matchedPages(path, sig) {
-  const [expected, folder, count] = (location.hash.match(/[a-f0-9]{64}\.LKYPreview_[a-f0-9]{8}\.\d{1,3}/)?.[0] || "").split(".");
+let mapping="";async function matchedPages(path, sig) {
+  const [expected, folder, count] = (mapping.match(/[a-f0-9]{64}\.LKYPreview_[a-f0-9]{8}\.\d{1,3}/)?.[0] || "").split(".");
   if (!expected || !/^LKYPreview_[a-f0-9]{8}$/.test(folder) || !/^\d{1,3}$/.test(count)) return false;
   const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(path))), (x) => x.toString(16).padStart(2, "0")).join("");
   if (expected !== digest) return false;
@@ -154,14 +154,14 @@ async function selected(e) {
     fail(err);
   }
 }
-Office.onReady(async () => {
+Office.onReady(async () => { tell("Connecting to workbook…");
   try {
     await Excel.run(async (ctx) => {
       const sheets = ctx.workbook.worksheets.load("items/name");
       await ctx.sync();
       const list = sheets.items.filter((s) => /^Unique \(\d+\)$/.test(s.name));
       if (list.length !== 1) throw Error();
-      list[0].onSelectionChanged.add(selected);
+      const cfg=list[0].getRange("R1").load("values");await ctx.sync();mapping=String(cfg.values[0][0]||"");list[0].onSelectionChanged.add(selected);
       list[0].onDeactivated.add(() => {
         reset();
       });
@@ -173,4 +173,5 @@ Office.onReady(async () => {
     tell("Check Excel sign-in and the Unique worksheet");
   }
 });
+
 
