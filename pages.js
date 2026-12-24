@@ -238,63 +238,25 @@ async function setupCell(ctx,s){
  await ctx.sync();
 }
 
-let liveObject='',liveSheet='',liveHome='',liveActive=null,liveQueue=Promise.resolve(),revision=0;
+let startLive;
 async function initLive(ctx,s){
  const map=ctx.workbook.names.getItemOrNullObject('LKYViewerPages').load('value');
- const headers=s.getRange('L1:Q1').load('values');
- await ctx.sync();
- if(map.isNullObject||headers.values[0][5]!=='Response ID')return false;
+ const cur=ctx.workbook.getSelectedRange().load('address');
+ const active=ctx.workbook.worksheets.getActiveWorksheet().load('id');
+ await ctx.sync();if(map.isNullObject)return false;
  mapping=String(map.value);
- const shapes=s.shapes.load('items/name,items/width,items/height');
- await ctx.sync();
- const known=shapes.items.find(o=>o.name==='LKYSessionPreview');
- const matches=shapes.items.filter(o=>Math.abs(o.width-352.5)<4&&Math.abs(o.height-307.5)<4);
- if(!known&&matches.length!==1){tell('Viewer setup: '+matches.length+' matching objects');return true}
- const obj=known||matches[0];
- if(!known)obj.name='LKYSessionPreview';
- liveObject='LKYSessionPreview';liveSheet=s.id;
- liveHome='M'+(Number(s.name.match(/\d+/)[0])+3);
  document.body.classList.add('live');
- s.onSelectionChanged.add(e=>routeLive(e.address.split('!').pop().replaceAll('$','')));
- s.onDeactivated.add(()=>routeLive(''));
- $('#close').onclick=()=>routeLive('');
- await ctx.sync();routeLive('');return true;
+ const id=s.id;
+ function open(a){
+ const address=a.split('!').pop().split(String.fromCharCode(36)).join('');
+ const ok=/^[LMO][0-9]+$/.test(address)&&Number(address.slice(1))>=2&&Number(address.slice(1))<=Number(s.name.match(/[0-9]+/)[0])+1;
+ document.body.classList.toggle('idle',!ok);
+ if(ok)selected({worksheetId:id,address});else reset();
+ }
+ s.onSelectionChanged.add(e=>open(e.address));s.onDeactivated.add(()=>open(''));
+ $('#close').onclick=()=>Excel.run(async c=>{c.workbook.worksheets.getItem(id).getRange('Q1').select();await c.sync()});
+ startLive=()=>open(active.id===id?cur.address:'');await ctx.sync();return true;
 }
-function routeLive(addr){
- const ticket=++revision;
- reset();main.scrollTop=main.scrollLeft=0;
- liveQueue=liveQueue.then(async()=>{
- if(ticket!==revision)return;
- const ok=/^[LMO][1-9]\d*$/.test(addr)&&Number(addr.slice(1))>1&&Number(addr.slice(1))<Number(liveHome.slice(1))-1;
- const show=await Excel.run(async ctx=>{
- const sheet=ctx.workbook.worksheets.getItem(liveSheet),obj=sheet.shapes.getItem(liveObject);
- const home=sheet.getRange(liveHome).load('left,top');
- const cell=ok?sheet.getRange(addr).load('left,top,width,height,values'):null;
- if(liveActive){
- const prev=sheet.getRange(liveActive.addr).load('height');
- await ctx.sync();
- if(Math.abs(prev.height-300)<1)prev.format.rowHeight=liveActive.height;
- await ctx.sync();liveActive=null;
- if(cell)cell.load('left,top,width,height,values');
- }
- await ctx.sync();
- if(!cell||!cell.values[0][0]||cell.height<1||cell.width<80||ticket!==revision){
- Object.assign(obj,{width:158,height:20,left:home.left+1,top:home.top+1});
- document.body.classList.add('idle');await ctx.sync();return false;
- }
- liveActive={addr,height:cell.height};
- cell.format.rowHeight=300;await ctx.sync();
- cell.load('left,top,width,height');await ctx.sync();
- Object.assign(obj,{left:cell.left+1,top:cell.top+1,width:cell.width-6,height:cell.height-6});
- await ctx.sync();return true;
- });
- if(show&&ticket===revision){
- document.body.classList.remove('idle');tell('Loading attachment…');
- selected({worksheetId:liveSheet,address:addr});
- }
- }).catch(err=>{document.body.classList.remove('idle');tell('Viewer positioning: '+(err.code||err.message).slice(0,60))});
-}
-
 Office.onReady(async () => { tell("Connecting to workbook…");
   try {
     await Excel.run(async (ctx) => {
@@ -311,7 +273,7 @@ Office.onReady(async () => { tell("Connecting to workbook…");
       await ctx.sync();
     });
     reset();
-    if(sheetId)moveTo(null);
+    if(sheetId)moveTo(null);if(startLive)startLive();
     if (!auth) tell("ITE sign-in configuration required");
   } catch {
     tell("Check Excel sign-in and the Unique worksheet");
