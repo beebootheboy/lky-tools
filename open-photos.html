@@ -116,7 +116,12 @@ const state=new URLSearchParams(location.search).get("status");
 if(new URLSearchParams(location.search).get("picker")==="1"){
  Office.onReady(()=>Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived,e=>{
   if(e.origin&&e.origin!==location.origin)return;
-  showLinks(JSON.parse(e.message));
+  const payload=JSON.parse(e.message);
+  if(payload.preview){
+    try{location.replace(viewer(payload.preview));return;}
+    catch{document.getElementById("message").textContent="Unable to verify this file.";return;}
+  }
+  showLinks(payload);
  },()=>Office.context.ui.messageParent("ready",{targetOrigin:location.origin})));
 }else if(state){
   const messages={requested:"Request saved. Check the sheet after Power Automate finishes.",pending:"A request is already pending. Retry in five minutes.",wrong:"Open the permanent master worksheet in Editing mode.",shown:"Pics shown",hidden:"Pics hidden",edit:"Editing access required",sheet:"Open the Unique sheet",failed:"Could not change photos. Check workbook access."};
@@ -245,9 +250,9 @@ function showLinks(payload){
 function picker(payload,ticket){
  if(popup)popup.close();
  popup=null;
- showLinks(payload);
- Office.context.ui.displayDialogAsync(new URL("open-photos.html?picker=1",location.href).href,{height:46,width:38,displayInIframe:true},result=>{
-  if(result.status!==Office.AsyncResultStatus.Succeeded)return;
+ if(!payload.preview)showLinks(payload);
+ Office.context.ui.displayDialogAsync(new URL("open-photos.html?picker=1",location.href).href,payload.preview?{height:88,width:78,displayInIframe:false}:{height:46,width:38,displayInIframe:true},result=>{
+  if(result.status!==Office.AsyncResultStatus.Succeeded){if(payload.preview&&ticket===epoch)picker({title:"Open document",files:[{name:payload.preview.name,url:viewer(payload.preview)}]},ticket);return;}
   const d=result.value;if(ticket!==epoch){d.close();return}
   popup=d;
   d.addEventHandler(Office.EventType.DialogMessageReceived,e=>{
@@ -255,6 +260,18 @@ function picker(payload,ticket){
   });
   d.addEventHandler(Office.EventType.DialogEventReceived,()=>{if(popup===d)popup=null});
  });
+}
+function viewer(file){
+ const u=new URL(file.direct);
+ const root="/teams/yh2/Shared Documents/";
+ const path=decodeURIComponent(u.pathname);
+ if(u.origin!=="https://connectiteedu.sharepoint.com"||u.username||u.password||
+    !path.startsWith(root)||!path.includes("/"+file.id+"/")||!/^[0-9a-f]{24}$/i.test(file.id)||
+    path.split("/").pop()!==file.name||/[\x00-\x1f\\]/.test(path)||/\/\.\.?\//.test(path))throw Error("Invalid attachment");
+ const target=new URL(root+"Forms/AllItems.aspx",u.origin);
+ target.searchParams.set("id",path);
+ target.searchParams.set("parent",path.slice(0,path.lastIndexOf("/")));
+ return target.href;
 }
 function singleFile(raw,label,id){
  if(!raw||!label||!/^([a-f0-9]{24})$/i.test(id)||/[\r\n]/.test(label))return;
@@ -291,6 +308,7 @@ async function selected(e){
    if(entries.length)return {title:"Document summary ("+entries.length+")",entries};
    return;
   }
+  const photo=sh.getRange("A:A").load("columnHidden");
   const link=sh.getRange(kind+row).load("hyperlink");
   const cells=sh.getRange("L"+row+":Q"+row).load("values");
   const head=sh.getRange(kind+"1").load("values");
@@ -298,7 +316,15 @@ async function selected(e){
   if(!String(head.values[0][0]).includes(types[kind]))return;
   const v=cells.values[0],label=String(v[{L:0,M:1,O:3}[kind]]);
   if(!label.trim())return;
-  if(!label.trim().includes("\n"))return singleFile(link.hyperlink?.address,label.trim(),String(v[5]||v[2]));
+  if(!label.trim().includes("\n")){
+   const id=String(v[5]||v[2]);
+   const file=singleFile(link.hyperlink?.address,label.trim(),id);
+   if(file&&photo.columnHidden){
+    const preview={...file,id};
+    try{viewer(preview);return {preview};}catch{return file;}
+   }
+   return file;
+  }
   const reg=ctx.workbook.names.getItemOrNullObject("LKYAttachmentFolders").load("value");
   const neighbors=["L","M","O"].filter(k=>k!==kind).map(k=>sh.getRange(k+row).load("hyperlink"));
   await ctx.sync();
