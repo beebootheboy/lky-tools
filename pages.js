@@ -53,14 +53,26 @@ const poses=["data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAC4AAAAuCAYAAABXuSs3
 poses.forEach(src=>{const image=new Image();image.src=src});
 function bend(index){main.style.setProperty('--hand','url("'+poses[index]+'") 23 23, '+(index?'grabbing':'grab'))}
 bend(0);
+function layoutPreview(){
+ const f=main.querySelector('iframe');
+ const auto=zoom===100;
+ main.style.setProperty('--zoom',auto?'calc(100% - 1px)':zoom+'%');
+ if(f){
+  const w=Math.max(1,Math.floor((main.clientWidth-1)*zoom/100));
+  f.style.width=w+'px';
+  f.style.height=(f.dataset.kind==='pdf'?Math.max(main.clientHeight,Math.ceil(w*1.47)+32):main.clientHeight)+'px';
+ }
+ if(auto)main.scrollLeft=0;
+}
+new ResizeObserver(layoutPreview).observe(main);
 function size(x) {
   zoom = Math.min(1600, Math.max(50, x));
-  main.style.setProperty("--zoom", zoom + "%");
-  $("#fit").textContent = Math.round(zoom) + "%";
+  layoutPreview();
+  $("#fit").textContent = zoom===100?"Fit":Math.round(zoom)+"%";
 }
 $("#plus").onclick = () => size(zoom + 25);
 $("#minus").onclick = () => size(zoom - 25);
-$("#fit").onclick = () => size(100);
+$("#fit").onclick = () => {size(100);main.scrollTop=0};
 $("#fit").title="Fit to width";
 main.addEventListener("dblclick",e=>{
  if(e.target.tagName!=="IMG"||!main.clientWidth)return;
@@ -134,12 +146,12 @@ function directPreview(file,id,sig,library=false){
  if(library){view.searchParams.set('id',path);view.searchParams.set('parent',path.slice(0,path.lastIndexOf('/')))}
  else if(pdf){view.searchParams.set('UniqueId',file.pdfId)}else{view.searchParams.set('sourcedoc',path);view.searchParams.set('action','embedview')}
  const frame=document.createElement('iframe');
- frame.referrerPolicy='no-referrer';frame.style.cssText='border:0;display:block;width:100%;height:100%;max-height:420px';
+ frame.referrerPolicy='no-referrer';frame.style.cssText='border:0;display:block;width:100%;height:100%';frame.dataset.kind=pdf?'pdf':'word';
  frame.title=pdf?'SharePoint PDF original':'SharePoint Word original';
  frame.src=view.href;
  bar.hidden=false;bar.removeAttribute('value');
  frame.onload=()=>{if(!sig.aborted&&frame.isConnected)bar.hidden=true};
- main.replaceChildren(frame);tell(pdf?'Original PDF • SharePoint':'Microsoft viewer • If unavailable, choose Original');
+ main.replaceChildren(frame);size(100);tell(pdf?'Original PDF • SharePoint':'Microsoft viewer • If unavailable, choose Original');
 }
 async function display(file, id, sig) {
   const path = new URL(resolveFile(file.url, file.name, id)).searchParams.get("@p").slice(1, -1).replaceAll("''", "'");
