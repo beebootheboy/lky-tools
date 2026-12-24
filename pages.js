@@ -157,7 +157,28 @@ async function display(file, id, sig) {
 
     if(!image && /[.](pdf|docx?)$/i.test(file.name)){
       const b=document.createElement('button');b.id='direct';b.textContent=/[.]pdf$/i.test(file.name)?'PDF':'Direct';b.title='Try the original without prepared pages';link.after(b);
-      let library=false;
+      if(/[.]docx?$/i.test(file.name)){
+        directPreview(file,id,sig);
+        b.remove();
+        const key=(await pathHash(path)).slice(0,16);
+        sig.throwIfAborted();
+        if(mapping.split(";").some(v=>v.startsWith(key+":"))){
+          b.textContent="Saved pages";b.title="Open saved page images if Word is unavailable";
+          b.onclick=async()=>{
+            b.disabled=true;
+            try{
+              main.replaceChildren();
+              if(!await matchedPages(path,sig))throw Error();
+              sig.throwIfAborted();
+              b.textContent="Word";b.title="Open the original Word document";
+              b.onclick=()=>{directPreview(file,id,sig);b.remove()};
+            }catch{if(!sig.aborted)directPreview(file,id,sig)}
+            finally{if(!sig.aborted)b.disabled=false}
+          };
+          link.after(b);
+        }
+        return;
+      }
       b.disabled=true;
       b.onclick=()=>{directPreview(file,id,sig,false);b.disabled=true};
       if(file.pdfId){b.textContent='Live PDF';b.disabled=false;b.click();return}
