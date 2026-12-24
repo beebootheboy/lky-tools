@@ -26,16 +26,17 @@ var zoom = 100;
 var auth = true;
 let grip=null;
 const handButton=document.querySelector('#handMode');
-let handOn=true;
+let handOn=true,renderDoc=null,modeJob=null;
 function syncHand(){
  const layer=main.querySelector('.handSurface');
- handButton.hidden=!layer;
+ handButton.hidden=!renderDoc&&!layer;
+ main.classList.toggle('plain',!handOn);
  handButton.textContent=handOn?'Hand on':'Hand off';
  handButton.setAttribute('aria-pressed',String(handOn));
  handButton.title=handOn?'Turn off to select text or use Microsoft controls':'Turn on the baby hand to pan the preview';
  if(layer)layer.hidden=!handOn;
 }
-handButton.onclick=()=>{releaseGrip();handOn=!handOn;syncHand()};
+handButton.onclick=()=>{releaseGrip();handOn=!handOn;syncHand();if(renderDoc)return renderDoc()};
 new MutationObserver(syncHand).observe(main,{childList:true});
 function mountFrame(frame){
  const wrap=document.createElement('div'),layer=document.createElement('div');
@@ -63,7 +64,7 @@ function releaseGrip(e){
   if(main.hasPointerCapture(id))main.releasePointerCapture(id);
 }
 main.addEventListener('pointerdown', e=>{
-  if(grip || !e.isPrimary || e.button!==0 || e.pointerType==='touch' || !e.target.closest('img,canvas,.handSurface'))return;
+  if(!handOn || grip || !e.isPrimary || e.button!==0 || e.pointerType==='touch' || !e.target.closest('img,canvas,.handSurface'))return;
   main.setPointerCapture(e.pointerId);
   grip={id:e.pointerId,x:e.clientX,y:e.clientY,left:main.scrollLeft,top:main.scrollTop};
   main.classList.add('dragging');bend(1);
@@ -90,7 +91,7 @@ function layoutPreview(){
  if(f){
   const w=Math.max(1,Math.floor((main.clientWidth-1)*zoom/100));
   f.style.width=w+'px';f.parentElement.style.width=w+'px';
-  f.style.height=(f.dataset.kind==='pdf'?Math.max(main.clientHeight,Math.ceil(w*1.47)+32):Math.max(main.clientHeight,Math.ceil(main.clientHeight*zoom/100)))+'px';
+  f.style.height=(handOn?Math.max(main.clientHeight,Math.ceil(w*1.47)+32):Math.max(main.clientHeight,Math.ceil(main.clientHeight*zoom/100)))+'px';
  }
  if(auto)main.scrollLeft=0;
 }
@@ -108,7 +109,7 @@ main.addEventListener("dblclick",e=>{
  if(e.target.tagName!=="IMG"||!main.clientWidth)return;
  size(zoom===100?Math.max(50,e.target.naturalWidth*100/main.clientWidth):100);
 });
-function reset() { releaseGrip(); document.querySelector("#direct")?.remove();
+function reset() { modeJob?.abort();modeJob=null;renderDoc=null;handOn=true;releaseGrip();syncHand(); document.querySelector("#direct")?.remove();
   $("#source").hidden=true; $("#source").removeAttribute("href");
   main.scrollTop=0; main.scrollLeft=0;
   job?.abort();
@@ -181,7 +182,7 @@ function directPreview(file,id,sig,library=false){
  frame.src=view.href;
  bar.hidden=false;bar.removeAttribute('value');
  frame.onload=()=>{if(!sig.aborted&&frame.isConnected)bar.hidden=true};
- mountFrame(frame);size(100);tell('Hand pans the preview • Turn off for document controls');
+ mountFrame(frame);size(100);tell(handOn?'Live preview • Drag to pan or turn Hand off for document controls':'Original • Use document controls or turn Hand on to drag');
 }
 async function display(file, id, sig) {
   const path = new URL(resolveFile(file.url, file.name, id)).searchParams.get("@p").slice(1, -1).replaceAll("''", "'");
@@ -198,37 +199,29 @@ async function display(file, id, sig) {
   try{
 
     if(!image && /[.](pdf|docx?)$/i.test(file.name)){
-      const b=document.createElement('button');b.id='direct';b.textContent=/[.]pdf$/i.test(file.name)?'PDF':'Direct';b.title='Try the original without prepared pages';link.after(b);
-      if(/[.]docx?$/i.test(file.name)){
-        directPreview(file,id,sig);
-        b.remove();
-        const key=(await pathHash(path)).slice(0,16);
-        sig.throwIfAborted();
-        if(mapping.split(";").some(v=>v.startsWith(key+":"))){
-          b.textContent="Saved pages";b.title="Open saved page images if Word is unavailable";
-          b.onclick=async()=>{
-            b.disabled=true;
-            try{
-              main.replaceChildren();
-              if(!await matchedPages(path,sig))throw Error();
-              sig.throwIfAborted();
-              b.textContent="Word";b.title="Open the original Word document";
-              b.onclick=()=>{directPreview(file,id,sig);b.remove()};
-            }catch{if(!sig.aborted)directPreview(file,id,sig)}
-            finally{if(!sig.aborted)b.disabled=false}
-          };
-          link.after(b);
+      const nativeReady=!!file.pdfId||/[.]docx?$/i.test(file.name);
+      renderDoc=async()=>{
+        if(sig.aborted)return;
+        modeJob?.abort();
+        const controller=modeJob=new AbortController(),active=controller.signal;
+        releaseGrip();main.replaceChildren();main.scrollTop=main.scrollLeft=0;size(100);
+        syncHand();
+        if(handOn||!nativeReady){
+          try{
+            if(await matchedPages(path,active)){
+              if(!active.aborted)tell(handOn?'Saved pages • Drag to pan • Double-click for actual pixels':'Saved pages • Scroll normally • Original opens in SharePoint');
+              return;
+            }
+          }catch{if(active.aborted||sig.aborted)return}
         }
-        return;
-      }
-      b.disabled=true;
-      b.onclick=()=>{directPreview(file,id,sig,false);b.disabled=true};
-      if(file.pdfId){b.textContent='Live PDF';b.disabled=false;b.click();return}
-      let ready=false;
-      try{ready=await matchedPages(path,sig)}catch{sig.throwIfAborted()}
-      sig.throwIfAborted();
-      if(/\.pdf$/i.test(file.name)){b.remove();if(ready)return;bar.hidden=true;tell('PDF index pending • Choose Original or reselect after sync');}
-      else {b.disabled=false;if(!ready)b.click();return;}
+        if(active.aborted||sig.aborted)return;
+        if(nativeReady){directPreview(file,id,active);return}
+        main.replaceChildren();bar.hidden=true;
+        const open=link.cloneNode(true);open.removeAttribute('id');open.textContent='Open original in SharePoint';main.append(open);
+        tell('PDF reference pending • Reselect after sync');
+      };
+      sig.addEventListener('abort',()=>{if(modeJob)modeJob.abort()},{once:true});
+      await renderDoc();return;
     }
     sig.throwIfAborted();
     if(image){
