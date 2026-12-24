@@ -1,18 +1,79 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><title>LKY Session Viewer</title>
 <style>body{margin:0;background:#e7eff2;color:#12394a;font:13px Arial;display:flex;flex-direction:column;height:100vh}header,footer{display:flex;align-items:center;gap:6px;background:white;padding:6px}small{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}progress{width:100%;height:8px;accent-color:teal}main{overflow:auto;flex:1;overscroll-behavior:contain}button{border:1px solid #adc4ce;border-radius:4px;color:#153e50;background:#fff;padding:5px;cursor:pointer}canvas,img,pre{width:var(--zoom,100%);display:block;margin:auto auto 6px;background:white}pre{white-space:pre-wrap;overflow-wrap:anywhere;box-sizing:border-box;padding:12px;font:var(--font,15px)/1.5 Arial}body.idle>*{display:none}body.idle:before{content:"Select M5 or O20";font:600 12px Arial;padding:5px 10px;color:#125b52;background:#e4f5ee}small{font-size:11px}main{min-height:0}header,footer,progress{flex-shrink:0}main img,main canvas{cursor:grab;user-select:none;-webkit-user-drag:none}main.dragging,main.dragging *{cursor:grabbing;user-select:none}main img,main canvas,main.dragging,main.dragging *{cursor:var(--hand,grab)!important;user-select:none;-webkit-user-drag:none}body.live.idle:before{content:"Select a file in L, M or O"}header a{font-size:12px;color:#00635e;font-weight:600}main a{display:inline-block;margin:18px;color:#005f59;font:600 14px Arial}main img{max-width:none}main button{display:block;max-width:96%;overflow-wrap:anywhere;margin:6px}html,body{overflow:hidden}header,footer,main,small{min-width:0}header{flex-wrap:wrap}footer{overflow-wrap:anywhere}main{scrollbar-gutter:stable}main iframe{box-sizing:border-box}body{height:100dvh}main .docWrap{position:relative;margin:0 auto}main .handSurface{position:absolute;inset:0 22px 48px 0;z-index:1;cursor:var(--hand,grab);user-select:none}#handMode[aria-pressed=true]{background:#00635e;color:white;border-color:#00635e}#handMode{white-space:nowrap}header{gap:4px}header small{min-width:0} @media(pointer:coarse){.handSurface,#handMode{display:none}}main.plain img,main.plain canvas{cursor:auto!important}main:has(> .docWrap){scrollbar-gutter:auto;scrollbar-width:none}main:has(> .docWrap)::-webkit-scrollbar{display:none}
-body:not(.idle)::before,body:not(.idle)::after{
- content:"";position:fixed;inset:-220px -28px 0;pointer-events:none;user-select:none;z-index:9999;
- background-size:238px 220px;
- background-image:radial-gradient(circle at 21px 32px,#fff 1.6px,#74b8df99 2px,transparent 3px),radial-gradient(circle at 128px 67px,#fff 2px,#7fbadd88 2.5px,transparent 3.6px),radial-gradient(circle at 193px 12px,#effcff 1px,#599ccb88 1.6px,transparent 2.5px),radial-gradient(circle at 61px 151px,white 2px,#84bede88 2.6px,transparent 3.7px),radial-gradient(circle at 202px 183px,white 1.3px,#5da3d688 1.8px,transparent 3px);
- opacity:.8;animation:lkySnow 6s linear infinite
-}
-body:not(.idle)::after{background-size:177px 220px;background-position:41px 73px;animation-duration:10s;animation-delay:-4s;opacity:.48}
-@keyframes lkySnow{0%{transform:translate(0,0)}30%{transform:translate(12px,66px)}75%{transform:translate(-10px,165px)}100%{transform:translate(0,220px)}}
-@media(prefers-reduced-motion:reduce){body:not(.idle)::before,body:not(.idle)::after{display:none}}
-</style>
+body,header,footer{background:#e6e8eb}main{background:#d9dde1}#winterGold{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9999;background:transparent;margin:0}</style>
 <header><small>LKY Session Viewer</small><a id="source" target="_blank" rel="noopener noreferrer" hidden>Original</a><button id="handMode" hidden aria-pressed="true">Hand on</button><button id="minus">−</button><button id="fit">100%</button><button id="plus">+</button><button id="close">Close</button></header>
 <progress hidden></progress><main tabindex="0" aria-label="Document preview. Drag to pan or scroll."></main><footer>Starting Excel…</footer>
-<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script><script type="module" src="pages.js?v=120"></script></html>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script><script type="module" src="pages.js?v=120"></script><script>(()=>{
+const m=document.querySelector('main'),c=document.createElement('canvas'),s=c.getContext('2d'),rand=Math.random;
+if(!s)return;
+c.id='winterGold';c.setAttribute('aria-hidden','true');document.body.append(c);
+let W,H,trail=[],last=0,job=0;
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const field=[], textures=[];
+function flakeTexture(index){
+ const c=document.createElement('canvas');c.width=c.height=96;
+ const ctx=c.getContext('2d');ctx.translate(48,48);
+ const halo=ctx.createRadialGradient(0,0,1,0,0,45);halo.addColorStop(0,'#fff');halo.addColorStop(.3,'#c4eaff70');halo.addColorStop(1,'#a3ddff00');ctx.fillStyle=halo;ctx.fillRect(-48,-48,96,96);
+ ctx.lineCap='round';ctx.beginPath();
+ for(let k=0;k<6;k++){
+  ctx.moveTo(0,0);ctx.lineTo(0,-38);
+  for(let r of (index===1?[13,24]:[18,28])){let b=index===2?6:10;ctx.moveTo(-b,-r-b);ctx.lineTo(0,-r);ctx.lineTo(b,-r-b)}
+  ctx.moveTo(0,-12);ctx.lineTo(10.39,-6);ctx.rotate(Math.PI/3)
+ }
+ ctx.strokeStyle='#659fc6a0';ctx.lineWidth=7;ctx.stroke();ctx.lineWidth=4;ctx.strokeStyle='white';ctx.stroke();return c
+}
+for(let i=0;i<3;i++)textures.push(flakeTexture(i));
+let prev=0,wind=0;
+function spawn(f,initial){
+ f.z=.48+rand()*3.8;f.x=(rand()-.5)*(W+180)*f.z;f.y=(initial?rand()*(H+80)-40:-40)-H/2;f.y*=f.z;
+ f.v=56+rand()*80;f.phase=rand()*Math.PI*2;f.speed=.4+rand();f.spin=rand()*2-1;f.type=Math.floor(rand()*3);f.d=5+rand()*10;return f
+}
+function snowfall(t){
+ let dt=Math.min(.065,t-prev);prev=t;
+ let count=Math.min(410,Math.max(100,Math.round(W*H/2450)));
+ while(field.length<count)field.push(spawn({},true));field.length=count;
+ wind=17*Math.sin(t*.49)+10*Math.cos(t*.83);
+ for(const f of field){
+  f.x+=dt*(wind+15*Math.sin(t*f.speed+f.phase));f.y+=dt*f.v;f.z-=dt*.135;
+  let x=W/2+f.x/f.z,y=H/2+f.y/f.z;
+  if(y>H+40||f.z<.23){spawn(f,false);continue}
+  if(x< -45)f.x+=(W+90)*f.z;if(x>W+45)f.x-=(W+90)*f.z;
+ }
+ field.sort((a,b)=>b.z-a.z);
+ for(const f of field){
+  let x=W/2+f.x/f.z,y=H/2+f.y/f.z,d=f.d/f.z;
+  s.save();s.globalAlpha=Math.min(.96,.35+.5/f.z)*Math.min(1,(f.z-.23)*6);
+  if(d<5){s.beginPath();s.arc(x,y,d*.38,0,2*Math.PI);s.fillStyle='#fff';s.strokeStyle='#80b9dd99';s.stroke();s.fill()}
+  else{s.translate(x,y);s.rotate(f.phase+t*f.spin);s.scale(.45+.55*Math.abs(Math.cos(t*f.speed+f.phase)),1);if(d>13){s.shadowColor="#344b6955";s.shadowBlur=d*.16;s.shadowOffsetY=d*.12;s.shadowOffsetX=d*.08;for(let n=3;n>0;n--){s.drawImage(textures[f.type],-d*.65+n*.45,-d*.65+n*.58,d*1.3,d*1.3);s.shadowColor="transparent"}}s.drawImage(textures[f.type],-d*.65,-d*.65,d*1.3,d*1.3)}
+  s.restore()
+ }
+}
+
+
+
+function resize(){W=c.width=innerWidth;H=c.height=innerHeight}
+addEventListener('resize',resize);resize();
+m.addEventListener('pointermove',e=>{
+ if(!job||e.pointerType==='touch'||m.classList.contains('plain')||!(e.target.closest('img,canvas,.handSurface')||m.classList.contains('dragging')))return;
+ let p=trail[0];if(p&&Math.hypot(e.clientX-p.x,e.clientY-p.y)<6)return;
+ trail.unshift({x:e.clientX,y:e.clientY,t:performance.now(),r:rand()});trail.length=Math.min(trail.length,36)
+},{passive:true});
+function paint(ms){
+ job=requestAnimationFrame(paint);if(ms-last<32)return;last=ms;
+ s.clearRect(0,0,W,H);snowfall(ms/1000);
+ if(m.classList.contains('plain'))trail.length=0;
+ trail=trail.filter(p=>ms-p.t<620);
+ for(const p of trail){
+ let k=Math.max(0,(ms-p.t)/620);s.save();s.translate(p.x+8*Math.sin(p.r*8)*k,p.y+32*k);s.rotate(p.r*6+k*2);s.globalAlpha=1-k;s.font=(12+9*p.r)+'px Georgia';s.fillStyle=p.r>.5?'#ffc400':'#ffe473';s.strokeStyle='#aa6500';s.lineWidth=.8;s.shadowColor='#ffbf00';s.shadowBlur=5;s.strokeText('★',0,0);s.fillText('★',0,0);s.restore()
+ }
+}
+function start(){
+ cancelAnimationFrame(job);job=0;trail=[];s.clearRect(0,0,W,H);
+ if(!document.hidden&&!document.body.classList.contains('idle')&&!reduced.matches)job=requestAnimationFrame(paint)
+}
+new MutationObserver(start).observe(document.body,{attributes:true,attributeFilter:['class']});
+document.addEventListener('visibilitychange',start);reduced.addEventListener('change',start);start()
+})();</script></html>
 
 
 
