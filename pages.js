@@ -130,16 +130,16 @@ function directPreview(file,id,sig,library=false){
  resolveFile(file.url,file.name,id);
  const path=decodeURIComponent(new URL(file.url).pathname);
  const pdf=/\.pdf$/i.test(file.name);
- const view=new URL(library?'/teams/yh2/Shared Documents/Forms/AllItems.aspx':'/teams/yh2/_layouts/15/Doc.aspx',host);
+ const view=new URL(pdf&&!library?'/teams/yh2/_layouts/15/embed.aspx':library?'/teams/yh2/Shared Documents/Forms/AllItems.aspx':'/teams/yh2/_layouts/15/Doc.aspx',host);
  if(library){view.searchParams.set('id',path);view.searchParams.set('parent',path.slice(0,path.lastIndexOf('/')))}
- else{view.searchParams.set('sourcedoc',path);view.searchParams.set('action','embedview')}
+ else if(pdf){const original=new URL(file.url);original.search='';original.hash='';view.searchParams.set('newTargetListUrl',original.href)}else{view.searchParams.set('sourcedoc',path);view.searchParams.set('action','embedview')}
  const frame=document.createElement('iframe');
  frame.referrerPolicy='no-referrer';frame.style.cssText='border:0;display:block;width:100%;height:100%;max-height:420px';
  frame.title=pdf?'SharePoint PDF original':'SharePoint Word original';
  frame.src=view.href;
  bar.hidden=false;bar.removeAttribute('value');
  frame.onload=()=>{if(!sig.aborted&&frame.isConnected)bar.hidden=true};
- main.replaceChildren(frame);tell('Microsoft viewer • If unavailable, choose Original');
+ main.replaceChildren(frame);tell(pdf?'SharePoint PDF • If unavailable, choose Original':'Microsoft viewer • If unavailable, choose Original');
 }
 async function display(file, id, sig) {
   const path = new URL(resolveFile(file.url, file.name, id)).searchParams.get("@p").slice(1, -1).replaceAll("''", "'");
@@ -156,10 +156,10 @@ async function display(file, id, sig) {
   try{
 
     if(!image && /[.](pdf|docx?)$/i.test(file.name)){
-      const b=document.createElement('button');b.id='direct';b.textContent='Direct';b.title='Try the original without prepared pages';link.after(b);
+      const b=document.createElement('button');b.id='direct';b.textContent=/[.]pdf$/i.test(file.name)?'PDF':'Direct';b.title='Try the original without prepared pages';link.after(b);
       let library=false;
       b.disabled=true;
-      b.onclick=()=>{directPreview(file,id,sig,library);library=!library;b.textContent=library?'Library':'Direct'};
+      b.onclick=()=>{directPreview(file,id,sig,library);library=!library;b.textContent=library?'Library':(/[.]pdf$/i.test(file.name)?'PDF':'Direct')};
       let ready=false;
       try{ready=await matchedPages(path,sig)}catch{sig.throwIfAborted()}
       sig.throwIfAborted();b.disabled=false;if(!ready)b.click();return;
