@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Page test</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>body{font:15px Arial;color:#183650;margin:18px}h2{font-size:18px}#status{font-weight:bold;color:#156258}</style>
+<h2>Document scrolling</h2><p id="status">Checking sample…</p><p id="link"></p><p>Click the centre of a filename. Move the pointer into the centre of the expanded page and scroll. Click a different cell to close.</p>
+<script>
+const office='https://excel.officeapps.live.com',say=s=>document.querySelector('#status').textContent=s;
+let sheet,active=0,page=0,queue=Promise.resolve(),listener,steps=0;
+function tell(row){let f=window;for(let n=0;n<8&&f.parent!==f;n++){f=f.parent;f.postMessage({tag:'scroll-demo-020',row},office)}}
+function change(row,step=0){
+ queue=queue.then(async()=>{
+ if(step&&row!==active)return;
+ const next=step?Math.min(10,Math.max(1,page+step)):row?1:0;
+ if(!step||next!==page)await Excel.run(async ctx=>{
+ const s=ctx.workbook.worksheets.getItem(sheet);
+ if(!step){for(const n of [5,6])s.getRange('C'+n).format.rowHeight=row===n?234:24}
+ s.getRange('D5:D6').values=[[row===5?next:0],[row===6?next:0]];
+ await ctx.sync()
+ });
+ active=row;page=next;if(step)steps++;else steps=0;
+ tell(row);say(row?(row===5?'PDF':'Word')+' page '+page+' / 10 ('+steps+' scrolls)':'Choose C5 or C6');
+ }).catch(e=>say('Test error '+e.code));return queue
+}
+addEventListener('message',e=>{
+ if(e.origin!==office)return;
+ if(e.data?.tag==='wheel-ok-020')document.querySelector('#link').textContent='Wheel connected';
+ if(e.data?.tag==='wheel-step-020'&&active&&e.data.row===active&&[1,-1].includes(e.data.step))change(active,e.data.step);
+});
+Office.onReady(async()=>{try{
+ await Excel.run(async ctx=>{
+ const ws=ctx.workbook.worksheets,s=ws.getItem('Attachments').load('id'),m=ws.getItem('Pages').getRange('A1').load('values');
+ await ctx.sync();if(m.values[0][0]!=='LKY_WHEEL_020')throw Error();
+ sheet=s.id;listener=s.onSelectionChanged.add(e=>{const a=e.address.split('!').pop().replaceAll('$','');return change(a==='C5'?5:a==='C6'?6:0)});
+ await ctx.sync()
+ });await change(0)
+}catch{say('Open the 020 sample workbook.')}});
+</script></html>
