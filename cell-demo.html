@@ -1,0 +1,54 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Cell Demo</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>body{font:15px Arial;color:#183650;margin:18px}button{background:#066762;color:white;padding:10px;border:none;margin:3px;border-radius:4px}button:disabled{opacity:.45}</style>
+<h3>Attachment preview</h3><p id="status">Checking the sample workbook…</p>
+<div id="controls" hidden><button id="prev">Previous</button><button id="next">Next</button><br><button id="less">−</button><button id="fit">Fit</button><button id="more">+</button><button id="close">Close</button></div>
+<script>
+const el=id=>document.getElementById(id);
+let active='',page=1,size=290,chain=Promise.resolve(),sheetId,watch;
+const say=t=>el('status').textContent=t;
+function change(action){
+ chain=chain.then(()=>Excel.run(async ctx=>{
+ const w=ctx.workbook.worksheets,s=w.getItem(sheetId),guard=w.getItem("Pages").getRange("B4").load("values");
+ const formulas=s.getRange("C9:C10").load("formulas");
+ await ctx.sync();
+ if(guard.values[0][0]!=="LKY_CELL_SAMPLE_018"||!formulas.formulas.every(row=>String(row[0]).includes("Pages!")))throw Error("Wrong sheet");
+ let cell=active,p=page,h=size;
+ if(action==="C9"||action==="C10"||action==="close"){cell=action==="close"?"":action;p=1;h=290}
+ if(action==="prev"||action==="next")p=action==="prev"?1:2;
+ if(action==="less"||action==="more"||action==="fit")h=action==="fit"?290:Math.min(405,Math.max(130,size+(action==="more"?45:-45)));
+ const r=s.getRange("C9:C10");
+ if(cell){
+  const target=s.getRange(cell);
+  target.numberFormat=[['General;General;General;"Loading…"']];
+  s.getRange("C5:C6").values=[["Closed"],["Closed"]];
+  target.format.rowHeight=h;r.format.columnWidth=h*1.1;
+  await ctx.sync();
+ }
+ r.numberFormat=[["General"],["General"]];
+ s.getRange("C9").format.rowHeight=cell==="C9"?h:24;
+ s.getRange("C10").format.rowHeight=cell==="C10"?h:24;
+ r.format.columnWidth=cell?h*1.1:190;
+ s.getRange("C5:C6").values=[[cell==="C9"?"Page "+p:"Closed"],[cell==="C10"?"Open":"Closed"]];
+ await ctx.sync();
+ active=cell;page=p;size=h;
+ el("prev").disabled=cell!=="C9"||p===1;el("next").disabled=cell!=="C9"||p===2;
+ say(cell==="C9"?"Project.pdf · "+p+" / 2":cell?"Exhibit.png":"Select C9 or C10. Select another cell to close.");
+ })).catch(()=>say("Could not update the sample. Reopen the sample workbook to retry."));
+ return chain
+}
+Office.onReady(async()=>{
+ try{
+ await Excel.run(async ctx=>{
+ const sheets=ctx.workbook.worksheets,s=sheets.getItem("Attachments").load("id");
+ const guard=sheets.getItem("Pages").getRange("B4").load("values");await ctx.sync();
+ if(guard.values[0][0]!=="LKY_CELL_SAMPLE_018")throw Error();
+ sheetId=s.id;
+ watch=s.onSelectionChanged.add(e=>{const a=e.address.split("!").pop().replaceAll("$","");return change(["C9","C10"].includes(a)?a:"close")});
+ await ctx.sync();
+ });
+ for(const b of document.querySelectorAll("button"))b.onclick=()=>change(b.id);
+ el("controls").hidden=false;await change("close");
+ }catch{say("Open Cell Demo.xlsx in Excel for the web.")}
+});
+</script></html>
