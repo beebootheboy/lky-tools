@@ -189,6 +189,25 @@ function picker(payload,ticket){
   d.addEventHandler(Office.EventType.DialogEventReceived,()=>{if(popup===d)popup=null});
  });
 }
+function singleFile(raw,label,id){
+ if(!raw||!label||!/^([a-f0-9]{24})$/i.test(id)||/[\r\n]/.test(label))return;
+ try{
+  const url=new URL(raw);
+  if(url.protocol!=="https:"||url.hostname!=="connectiteedu.sharepoint.com"||url.port||url.username||url.password)return;
+  const path=decodeURIComponent(url.pathname);
+  if(!path.includes("/"+id+"/")||path.split("/").pop()!==label.trim())return;
+  return {direct:url.href,name:label.trim()};
+ }catch{return;}
+}
+function openSingle(file,ticket){
+ const ui=Office.context.ui;
+ if(typeof ui.openBrowserWindow==="function"&&Office.context.requirements.isSetSupported("OpenBrowserWindowApi","1.1")){
+  try{ui.openBrowserWindow(file.direct);return;}catch{}
+ }
+ const tab=window.open("about:blank","_blank");
+ if(tab){tab.opener=null;tab.location.replace(file.direct);return;}
+ picker({title:"Open document",files:[{name:file.name,url:file.direct}]},ticket);
+}
 async function selected(e){
  const ticket=++epoch;
  const match=/^\$?([LMO])\$?([1-9]\d*)$/.exec(e.address.split("!").pop());
@@ -197,12 +216,14 @@ async function selected(e){
  try{
  const result=await Excel.run(async ctx=>{
   const sh=ctx.workbook.worksheets.getItem(e.worksheetId);
+  const link=sh.getRange(kind+row).load("hyperlink");
   const cells=sh.getRange("L"+row+":Q"+row).load("values");
   const head=sh.getRange(kind+"1").load("values");
   await ctx.sync();
   if(!String(head.values[0][0]).includes(types[kind]))return;
   const v=cells.values[0],label=String(v[{L:0,M:1,O:3}[kind]]);
-  if(!label.includes("\n"))return;
+  if(!label.trim())return;
+  if(!label.trim().includes("\n"))return singleFile(link.hyperlink?.address,label.trim(),String(v[5]||v[2]));
   const reg=ctx.workbook.names.getItemOrNullObject("LKYAttachmentFolders").load("value");
   const neighbors=["L","M","O"].filter(k=>k!==kind).map(k=>sh.getRange(k+row).load("hyperlink"));
   await ctx.sync();
@@ -232,7 +253,7 @@ async function selected(e){
   const files=filesFor(kind,String(v[5]||v[2]),label,neighbors.map(c=>c.hyperlink?.address),String(reg.value));
   if(files.length>1)return {title:types[kind],files};
  });
- if(result&&ticket===epoch)picker(result,ticket);
+ if(result&&ticket===epoch){if(result.direct)openSingle(result,ticket);else picker(result,ticket);}
  }catch{console.warn("Attachment lookup unavailable")}
 }
 async function listen(){
@@ -243,7 +264,7 @@ async function listen(){
  await ctx.sync();
  });
  if(watch){
- document.getElementById("message").textContent="Select a cell with multiple attachments to see its files.";
+ document.getElementById("message").textContent="Select an attachment cell to open its file or choose from the list.";
  await Office.addin.setStartupBehavior(Office.StartupBehavior.load);
  }
  }catch{document.getElementById("message").textContent=watch?"Attachment picker active for this session.":"Attachment picker unavailable."}
