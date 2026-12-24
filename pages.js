@@ -132,14 +132,14 @@ function directPreview(file,id,sig,library=false){
  const pdf=/\.pdf$/i.test(file.name);
  const view=new URL(pdf&&!library?'/teams/yh2/_layouts/15/embed.aspx':library?'/teams/yh2/Shared Documents/Forms/AllItems.aspx':'/teams/yh2/_layouts/15/Doc.aspx',host);
  if(library){view.searchParams.set('id',path);view.searchParams.set('parent',path.slice(0,path.lastIndexOf('/')))}
- else if(pdf){const original=new URL(file.url);original.search='';original.hash='';view.searchParams.set('newTargetListUrl',original.href)}else{view.searchParams.set('sourcedoc',path);view.searchParams.set('action','embedview')}
+ else if(pdf){view.searchParams.set('UniqueId',file.pdfId)}else{view.searchParams.set('sourcedoc',path);view.searchParams.set('action','embedview')}
  const frame=document.createElement('iframe');
  frame.referrerPolicy='no-referrer';frame.style.cssText='border:0;display:block;width:100%;height:100%;max-height:420px';
  frame.title=pdf?'SharePoint PDF original':'SharePoint Word original';
  frame.src=view.href;
  bar.hidden=false;bar.removeAttribute('value');
  frame.onload=()=>{if(!sig.aborted&&frame.isConnected)bar.hidden=true};
- main.replaceChildren(frame);tell(pdf?'SharePoint PDF • If unavailable, choose Original':'Microsoft viewer • If unavailable, choose Original');
+ main.replaceChildren(frame);tell(pdf?'Original PDF • SharePoint':'Microsoft viewer • If unavailable, choose Original');
 }
 async function display(file, id, sig) {
   const path = new URL(resolveFile(file.url, file.name, id)).searchParams.get("@p").slice(1, -1).replaceAll("''", "'");
@@ -159,10 +159,13 @@ async function display(file, id, sig) {
       const b=document.createElement('button');b.id='direct';b.textContent=/[.]pdf$/i.test(file.name)?'PDF':'Direct';b.title='Try the original without prepared pages';link.after(b);
       let library=false;
       b.disabled=true;
-      b.onclick=()=>{directPreview(file,id,sig,library);library=!library;b.textContent=library?'Library':(/[.]pdf$/i.test(file.name)?'PDF':'Direct')};
+      b.onclick=()=>{directPreview(file,id,sig,false);b.disabled=true};
+      if(file.pdfId){b.textContent='Live PDF';b.disabled=false;b.click();return}
       let ready=false;
       try{ready=await matchedPages(path,sig)}catch{sig.throwIfAborted()}
-      sig.throwIfAborted();b.disabled=false;if(!ready)b.click();return;
+      sig.throwIfAborted();
+      if(/\.pdf$/i.test(file.name)){b.remove();if(ready)return;bar.hidden=true;tell('PDF index pending • Choose Original or reselect after sync');}
+      else {b.disabled=false;if(!ready)b.click();return;}
     }
     sig.throwIfAborted();
     if(image){
@@ -174,17 +177,7 @@ async function display(file, id, sig) {
       im.alt="Original image "+im.naturalWidth+" x "+im.naturalHeight;
       main.append(im);bar.max=1;bar.value=1;tell(im.alt);return;
     }
-    if(/[.]pdf$/i.test(file.name)){
-      const frame=document.createElement('iframe');
-      frame.title="Original PDF from SharePoint";
-      frame.referrerPolicy="no-referrer";
-      frame.style.cssText="border:0;display:block;width:100%;height:100%";
-      frame.onload=()=>{if(!sig.aborted)bar.hidden=true};
-      frame.src=original.href+"#view=FitH";
-      main.append(frame);
-      tell("Use PDF controls to zoom. If blocked, choose Original.");
-      return;
-    }
+
   }catch(err){sig.throwIfAborted();}
   sig.throwIfAborted();
   bar.hidden=true;
@@ -236,6 +229,23 @@ async function selected(e) {
       if(files2.length===1&&files2[0].url)files2[0].name=decodeURIComponent(new URL(files2[0].url).pathname.split('/').pop());
       if (!files2.length) throw Error("No files");
       files2.forEach((f) => resolveFile(f.url, f.name, id2));
+      if(files2.some(f=>/\.pdf$/i.test(f.name))){
+        const pk='LKYPdf_'+id2.toLowerCase(),ct=props.getItemOrNullObject(pk).load('value');
+        await ctx.sync();
+        const n=ct.isNullObject?0:Number(ct.value);
+        if(Number.isInteger(n)&&n>0&&n<=1500){
+          const parts=Array.from({length:n},(_,i)=>props.getItemOrNullObject(pk+'_'+i).load('value'));
+          await ctx.sync();
+          try{
+            const entries=JSON.parse(parts.map(p=>p.isNullObject?'':p.value).join(''));
+            for(const f of files2){
+              const path=decodeURIComponent(new URL(f.url).pathname);
+              const matches=entries.filter(x=>x[0]===path&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(x[1]));
+              if(matches.length===1)f.pdfId=matches[0][1];
+            }
+          }catch{}
+        }
+      }
       return { id: id2, files: files2 };
     });
     sig.throwIfAborted();
