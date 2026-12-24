@@ -358,7 +358,19 @@ function display(files,kind,row){
   const obj=el(section,image?'img':'iframe');obj.referrerPolicy='no-referrer';obj.title='Document preview';
   obj.onload=()=>{bar.remove()};obj.onerror=()=>{bar.remove();obj.remove();el(section,'p','Preview unavailable. Open the file in SharePoint.')};
   if(image){obj.alt='Attachment';obj.onclick=()=>obj.style.width=obj.style.width==='200%'?'100%':'200%';obj.style.cursor='zoom-in'}
-  obj.src=image?f.direct:f.href;
+    const pdf=/\.pdf$/i.test(f.name);
+  if(pdf){
+    const url=new URL(f.direct);
+    url.searchParams.set("web","1");
+    url.hash="view=FitH";
+    obj.src=url.href;
+  }else if(image)obj.src=f.direct;
+  else if(/\.docx?$/i.test(f.name)){
+    const url=new URL('/teams/yh2/_layouts/15/Doc.aspx',new URL(f.direct).origin);
+    url.searchParams.set('sourcedoc',decodeURIComponent(new URL(f.direct).pathname));
+    url.searchParams.set('action','embedview');
+    obj.src=url.href;
+  }else obj.src=f.href;
  }
  prev.onclick=()=>{sel.selectedIndex--;change()};next.onclick=()=>{sel.selectedIndex++;change()};sel.onchange=change;change();
 }
@@ -394,5 +406,6 @@ async function listen(){
  if(watch)await Office.addin.setStartupBehavior(Office.StartupBehavior.load)
  }catch{if(!watch)note('Open the Unique worksheet in the LKY master.')}
 }
+
 
 </script></body></html>
