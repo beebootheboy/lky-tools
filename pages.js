@@ -49,6 +49,40 @@ for(const ev of ['pointerup','pointercancel','lostpointercapture'])main.addEvent
 main.addEventListener('dragstart',e=>{if(e.target.matches('img,canvas'))e.preventDefault()});
 window.addEventListener('blur',releaseGrip);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseGrip()});
+const paw=document.createElement('div');
+paw.id='paw';paw.setAttribute('aria-hidden','true');
+paw.innerHTML=`<svg viewBox="0 0 64 65" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<radialGradient id="fur" cx=".4" cy=".28" r=".74"><stop stop-color="#fff"/><stop offset=".64" stop-color="#fff6e4"/><stop offset="1" stop-color="#edbf9e"/></radialGradient>
+<radialGradient id="bean" cx=".4" cy=".25" r=".8"><stop stop-color="#ffbbca"/><stop offset=".68" stop-color="#fc8099"/><stop offset="1" stop-color="#dc506f"/></radialGradient>
+</defs>
+<g class="soft">
+<path d="M19 61Q22 54 15 51C1 44 10 24 20 21Q32 12 45 21C57 27 62 44 48 52Q42 55 45 61Q32 66 19 61Z" fill="url(#fur)" stroke="#532f3b" stroke-width="2.5"/>
+<path d="M16 49Q32 58 48 49" fill="none" stroke="#d19d80" stroke-width="2" opacity=".5"/>
+<path d="M32 28C25 28 25 34 20 37C12 45 20 51 27 48Q32 46 37 48C46 51 51 43 44 37C39 34 39 28 32 28Z" fill="url(#bean)" stroke="#bc5068" stroke-width="1.4"/>
+<path d="M27 35Q29 31 33 32" stroke="#ffe4ea" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+${[[11,24,-24],[24,14,-9],[40,14,9],[53,24,24]].map(([x,y,a],i)=>`<g transform="translate(${x} ${y}) rotate(${a})"><g class="toe" style="--i:${i};--curl:${[5,1,-1,-5][i]}px"><g class="wiggle"><ellipse rx="9.2" ry="11.9" fill="url(#fur)" stroke="#532f3b" stroke-width="2.3"/><ellipse rx="5" ry="6.6" cy="0.5" fill="url(#bean)"/><ellipse cx="-1.7" cy="-2.4" rx="1.6" ry="2.1" fill="#ffe8ec"/></g></g></g>`).join('')}
+</g></svg>`;
+document.body.append(paw);
+let lastPawX=0,tiltTimer;
+function hidePaw(){main.classList.remove('paw-on');paw.classList.remove('shown','curled');clearTimeout(tiltTimer)}
+function trackPaw(e){
+ if(e.pointerType==='touch'||!e.isPrimary||(!grip&&!e.target.closest('img,canvas')))return hidePaw();
+ const r=main.getBoundingClientRect();
+ if(e.clientX<r.left||e.clientX>=r.left+main.clientWidth||e.clientY<r.top||e.clientY>=r.top+main.clientHeight)return hidePaw();
+ const turn=paw.classList.contains('shown')?Math.max(-18,Math.min(18,(e.clientX-lastPawX)*1.8)):0;
+ lastPawX=e.clientX;
+ paw.style.transform='translate3d('+(e.clientX-20)+'px,'+(e.clientY-17)+'px,0)';
+ paw.style.setProperty('--turn',turn+'deg');
+ clearTimeout(tiltTimer);tiltTimer=setTimeout(()=>paw.style.setProperty('--turn','0deg'),100);
+ paw.classList.add('shown');paw.classList.toggle('curled',!!grip);
+ main.classList.add('paw-on');
+}
+for(const name of ['pointerover','pointermove','pointerdown','pointerup'])main.addEventListener(name,trackPaw);
+for(const name of ['pointerleave','pointercancel'])main.addEventListener(name,hidePaw);
+main.addEventListener('lostpointercapture',()=>paw.classList.remove('curled'));
+window.addEventListener('blur',hidePaw);
+document.addEventListener('visibilitychange',hidePaw);
 function size(x) {
   zoom = Math.min(300, Math.max(50, x));
   main.style.setProperty("--zoom", zoom + "%");
@@ -57,7 +91,7 @@ function size(x) {
 $("#plus").onclick = () => size(zoom + 25);
 $("#minus").onclick = () => size(zoom - 25);
 $("#fit").onclick = () => size(100);
-function reset() { releaseGrip();
+function reset() { releaseGrip();hidePaw();
   job?.abort();
   job = new AbortController();
   main.replaceChildren();
@@ -89,7 +123,7 @@ async function showPages(base, n, sig) {
     main.append(im);
     bar.value = i;
   }
-  tell(n + " pages loaded. Drag or scroll to read.");
+  tell(n + " pages loaded. Drag with the paw or scroll.");
 }
 let mapping="";async function matchedPages(path, sig) {
   const [expected, folder, count] = (mapping.match(/[a-f0-9]{64}\.LKYPreview_[a-f0-9]{8}\.\d{1,3}/)?.[0] || "").split(".");
@@ -246,6 +280,7 @@ Office.onReady(async () => { tell("Connecting to workbook…");
     tell("Check Excel sign-in and the Unique worksheet");
   }
 });
+
 
 
 
