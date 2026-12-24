@@ -200,13 +200,12 @@ function singleFile(raw,label,id){
  }catch{return;}
 }
 function openSingle(file,ticket){
- const ui=Office.context.ui;
- if(typeof ui.openBrowserWindow==="function"&&Office.context.requirements.isSetSupported("OpenBrowserWindowApi","1.1")){
-  try{ui.openBrowserWindow(file.direct);return;}catch{}
- }
- const tab=window.open("about:blank","_blank");
- if(tab){tab.opener=null;tab.location.replace(file.direct);return;}
- picker({title:"Open document",files:[{name:file.name,url:file.direct}]},ticket);
+ const fallback=()=>{if(ticket===epoch)picker({title:"Open document",files:[{name:file.name,url:file.direct}]},ticket)};
+ try{
+  const tab=window.open(file.direct,"_blank");
+  if(tab){try{tab.opener=null}catch{}return;}
+ }catch{}
+ fallback();
 }
 async function selected(e){
  const ticket=++epoch;
@@ -264,7 +263,7 @@ async function listen(){
  await ctx.sync();
  });
  if(watch){
- document.getElementById("message").textContent="Select an attachment cell to open its file or choose from the list.";
+ document.getElementById("message").textContent="Select a file to open it. If the browser blocks a new tab, use the link in the dialog.";
  await Office.addin.setStartupBehavior(Office.StartupBehavior.load);
  }
  }catch{document.getElementById("message").textContent=watch?"Attachment picker active for this session.":"Attachment picker unavailable."}
