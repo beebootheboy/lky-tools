@@ -95,10 +95,12 @@ async function showPages(base, n, sig) {
   }
   tell(n + " pages loaded. Drag to pan or scroll.");
 }
+async function pathHash(path){  const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(path))), (x) => x.toString(16).padStart(2, "0")).join("");return digest}
 let mapping="";async function matchedPages(path, sig) {
-  const [expected, folder, count] = (mapping.match(/[a-f0-9]{64}\.LKYPreview_[a-f0-9]{8}\.\d{1,3}/)?.[0] || "").split(".");
+  const digest = await pathHash(path);
+  const [expected, folder, count] = (mapping.split(";").find(v=>v.startsWith(digest+"."))?.match(/[a-f0-9]{64}\.LKYPreview_[a-f0-9]{8}\.\d{1,3}/)?.[0] || "").split(".");
   if (!expected || !/^LKYPreview_[a-f0-9]{8}$/.test(folder) || !/^\d{1,3}$/.test(count)) return false;
-  const digest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(path))), (x) => x.toString(16).padStart(2, "0")).join("");
+
   if (expected !== digest) return false;
   sig.throwIfAborted();
   const base = new URL(host);
@@ -116,8 +118,8 @@ async function display(file, id, sig) {
   if (await matchedPages(path, sig)) return;
   sig.throwIfAborted();
   const image = /\.(png|jpe?g|gif|webp)$/i.test(file.name);
-  const preview = new URL("/_layouts/15/getpreview.ashx", host);
-  preview.search = "?path=" + encodeURIComponent(path) + "&resolution=4";
+  const preview = new URL("/teams/yh2/_layouts/15/getpreview.ashx", host);
+  preview.search = "?path=" + encodeURIComponent(path) + "&resolution=6";
   const src = image ? new URL(file.url).origin + new URL(file.url).pathname : preview.href;
   const im = new Image();
   im.referrerPolicy = "no-referrer";
@@ -164,7 +166,15 @@ async function selected(e) {
       const labels = v.values[0], headers = h.values[0], j = kind.charCodeAt(0) - 76;
       if (!String(headers[j]).includes(types[kind])) throw Error("Header");
       const id2 = responseId(...[5, 2].map((i) => headers[i] === "Response ID" ? labels[i] : "")), label = String(labels[j] || "").trim(), urls = links.map((x) => x.hyperlink?.address);
-      const files2 = label.includes("\n") ? filesFor(kind, id2, label, urls, reg.isNullObject ? "" : String(reg.value)) : [{ name: label, url: urls[cols.indexOf(kind)] }];
+      let files2 = label.includes("\n") ? filesFor(kind, id2, label, urls, reg.isNullObject ? "" : String(reg.value)) : [{ name: label, url: urls[cols.indexOf(kind)] }];
+      const props=w.properties.custom,key='LKYDocs_'+id2+'_'+kind;
+      const count=props.getItemOrNullObject(key).load('value');await ctx.sync();
+      if(!count.isNullObject&&Number(count.value)>0&&Number(count.value)<=1000){
+       const chunks=Array.from({length:Number(count.value)},(_,i)=>props.getItem(key+'_'+i).load('value'));await ctx.sync();
+       const urls=JSON.parse(chunks.map(c=>c.value).join(''));
+       if(Array.isArray(urls)&&urls.length)files2=urls.map(url=>({url,name:decodeURIComponent(new URL(url).pathname.split('/').pop())}));
+      }
+      if(files2.length===1&&files2[0].url)files2[0].name=decodeURIComponent(new URL(files2[0].url).pathname.split('/').pop());
       if (!files2.length) throw Error("No files");
       files2.forEach((f) => resolveFile(f.url, f.name, id2));
       return { id: id2, files: files2 };
@@ -228,6 +238,63 @@ async function setupCell(ctx,s){
  await ctx.sync();
 }
 
+let liveObject='',liveSheet='',liveHome='',liveActive=null,liveQueue=Promise.resolve(),revision=0;
+async function initLive(ctx,s){
+ const map=ctx.workbook.names.getItemOrNullObject('LKYViewerPages').load('value');
+ const headers=s.getRange('L1:Q1').load('values');
+ await ctx.sync();
+ if(map.isNullObject||headers.values[0][5]!=='Response ID')return false;
+ mapping=String(map.value);
+ const shapes=s.shapes.load('items/name,items/width,items/height');
+ await ctx.sync();
+ const known=shapes.items.find(o=>o.name==='LKYSessionPreview');
+ const matches=shapes.items.filter(o=>Math.abs(o.width-352.5)<4&&Math.abs(o.height-307.5)<4);
+ if(!known&&matches.length!==1){tell('Viewer setup: '+matches.length+' matching objects');return true}
+ const obj=known||matches[0];
+ if(!known)obj.name='LKYSessionPreview';
+ liveObject='LKYSessionPreview';liveSheet=s.id;
+ liveHome='M'+(Number(s.name.match(/\d+/)[0])+3);
+ document.body.classList.add('live');
+ s.onSelectionChanged.add(e=>routeLive(e.address.split('!').pop().replaceAll('$','')));
+ s.onDeactivated.add(()=>routeLive(''));
+ $('#close').onclick=()=>routeLive('');
+ await ctx.sync();routeLive('');return true;
+}
+function routeLive(addr){
+ const ticket=++revision;
+ reset();main.scrollTop=main.scrollLeft=0;
+ liveQueue=liveQueue.then(async()=>{
+ if(ticket!==revision)return;
+ const ok=/^[LMO][1-9]\d*$/.test(addr)&&Number(addr.slice(1))>1&&Number(addr.slice(1))<Number(liveHome.slice(1))-1;
+ const show=await Excel.run(async ctx=>{
+ const sheet=ctx.workbook.worksheets.getItem(liveSheet),obj=sheet.shapes.getItem(liveObject);
+ const home=sheet.getRange(liveHome).load('left,top');
+ const cell=ok?sheet.getRange(addr).load('left,top,width,height,values'):null;
+ if(liveActive){
+ const prev=sheet.getRange(liveActive.addr).load('height');
+ await ctx.sync();
+ if(Math.abs(prev.height-300)<1)prev.format.rowHeight=liveActive.height;
+ await ctx.sync();liveActive=null;
+ if(cell)cell.load('left,top,width,height,values');
+ }
+ await ctx.sync();
+ if(!cell||!cell.values[0][0]||cell.height<1||cell.width<80||ticket!==revision){
+ Object.assign(obj,{width:158,height:20,left:home.left+1,top:home.top+1});
+ document.body.classList.add('idle');await ctx.sync();return false;
+ }
+ liveActive={addr,height:cell.height};
+ cell.format.rowHeight=300;await ctx.sync();
+ cell.load('left,top,width,height');await ctx.sync();
+ Object.assign(obj,{left:cell.left+1,top:cell.top+1,width:cell.width-6,height:cell.height-6});
+ await ctx.sync();return true;
+ });
+ if(show&&ticket===revision){
+ document.body.classList.remove('idle');tell('Loading attachment…');
+ selected({worksheetId:liveSheet,address:addr});
+ }
+ }).catch(err=>{document.body.classList.remove('idle');tell('Viewer positioning: '+(err.code||err.message).slice(0,60))});
+}
+
 Office.onReady(async () => { tell("Connecting to workbook…");
   try {
     await Excel.run(async (ctx) => {
@@ -237,7 +304,7 @@ Office.onReady(async () => { tell("Connecting to workbook…");
       if (list.length !== 1) throw Error();
       const marker=list[0].getRange("S1").load("values");await ctx.sync();
       if(marker.values[0][0]==="LKY_CELL_TEST_105"){await setupCell(ctx,list[0]);return}
-      const cfg=list[0].getRange("R1").load("values");await ctx.sync();mapping=String(cfg.values[0][0]||"");list[0].onSelectionChanged.add(selected);
+      if(await initLive(ctx,list[0]))return; const cfg=list[0].getRange("R1").load("values");await ctx.sync();mapping=String(cfg.values[0][0]||"");list[0].onSelectionChanged.add(selected);
       list[0].onDeactivated.add(() => {
         reset();
       });
