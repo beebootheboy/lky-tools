@@ -167,6 +167,20 @@ function showLinks(payload){
  area.replaceChildren();
  document.body.style.cssText="margin:0;padding:20px;display:block;text-align:left;color:#183448;font:14px Segoe UI,sans-serif";
  const title=document.createElement("h2");title.textContent=payload.title;area.append(title);
+ if(Array.isArray(payload.entries)){
+  document.body.style.overflowY="auto";
+  area.style.cssText="max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left";
+  const list=document.createElement("ul");
+  list.style.cssText="padding-left:22px;line-height:1.5";
+  for(const entry of payload.entries){
+   const item=document.createElement("li");
+   item.style.cssText="padding:8px 0;border-bottom:1px solid #e0e7eb";
+   item.textContent=entry;
+   list.append(item);
+  }
+  area.append(list);
+  return;
+ }
  for(const file of payload.files){
   const u=new URL(file.url);
   if(u.protocol!=="https:"||!u.hostname.endsWith(".sharepoint.com"))continue;
@@ -209,12 +223,21 @@ function openSingle(file,ticket){
 }
 async function selected(e){
  const ticket=++epoch;
- const match=/^\$?([LMO])\$?([1-9]\d*)$/.exec(e.address.split("!").pop());
+ const match=/^\$?([LMOP])\$?([1-9]\d*)$/.exec(e.address.split("!").pop());
  if(!match||match[2]==="1")return;
  const [,kind,row]=match;
  try{
  const result=await Excel.run(async ctx=>{
   const sh=ctx.workbook.worksheets.getItem(e.worksheetId);
+  if(kind==="P"){
+   const header=sh.getRange("P1").load("values");
+   const cell=sh.getRange("P"+row).load("values");
+   await ctx.sync();
+   if(header.values[0][0]!=="Document summary")return;
+   const entries=String(cell.values[0][0]||"").split(/\r\n?|\n/).map(s=>s.trim().replace(/^[•▪]\s*/,"")).filter(Boolean);
+   if(entries.length)return {title:"Document summary ("+entries.length+")",entries};
+   return;
+  }
   const link=sh.getRange(kind+row).load("hyperlink");
   const cells=sh.getRange("L"+row+":Q"+row).load("values");
   const head=sh.getRange(kind+"1").load("values");
