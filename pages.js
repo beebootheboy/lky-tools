@@ -24,6 +24,31 @@ var tell = (t) => $("footer").textContent = t;
 var job;
 var zoom = 100;
 var auth = true;
+let grip=null;
+function releaseGrip(e){
+  if(!grip || (e?.pointerId!=null && grip.id!==e.pointerId))return;
+  const id=grip.id;
+  grip=null;
+  main.classList.remove('dragging');
+  if(main.hasPointerCapture(id))main.releasePointerCapture(id);
+}
+main.addEventListener('pointerdown', e=>{
+  if(grip || !e.isPrimary || e.button!==0 || e.pointerType==='touch' || !e.target.closest('img,canvas'))return;
+  main.setPointerCapture(e.pointerId);
+  grip={id:e.pointerId,x:e.clientX,y:e.clientY,left:main.scrollLeft,top:main.scrollTop};
+  main.classList.add('dragging');
+  e.preventDefault();
+});
+main.addEventListener('pointermove',e=>{
+  if(!grip || grip.id!==e.pointerId)return;
+  if(!(e.buttons&1)){releaseGrip(e);return}
+  main.scrollLeft=grip.left+grip.x-e.clientX;
+  main.scrollTop=grip.top+grip.y-e.clientY;
+});
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])main.addEventListener(ev,releaseGrip);
+main.addEventListener('dragstart',e=>{if(e.target.matches('img,canvas'))e.preventDefault()});
+window.addEventListener('blur',releaseGrip);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseGrip()});
 function size(x) {
   zoom = Math.min(300, Math.max(50, x));
   main.style.setProperty("--zoom", zoom + "%");
@@ -32,7 +57,7 @@ function size(x) {
 $("#plus").onclick = () => size(zoom + 25);
 $("#minus").onclick = () => size(zoom - 25);
 $("#fit").onclick = () => size(100);
-function reset() {
+function reset() { releaseGrip();
   job?.abort();
   job = new AbortController();
   main.replaceChildren();
@@ -64,7 +89,7 @@ async function showPages(base, n, sig) {
     main.append(im);
     bar.value = i;
   }
-  tell(n + " pages loaded. Scroll to read.");
+  tell(n + " pages loaded. Drag or scroll to read.");
 }
 let mapping="";async function matchedPages(path, sig) {
   const [expected, folder, count] = (mapping.match(/[a-f0-9]{64}\.LKYPreview_[a-f0-9]{8}\.\d{1,3}/)?.[0] || "").split(".");
@@ -221,5 +246,6 @@ Office.onReady(async () => { tell("Connecting to workbook…");
     tell("Check Excel sign-in and the Unique worksheet");
   }
 });
+
 
 
