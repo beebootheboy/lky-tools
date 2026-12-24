@@ -154,13 +154,60 @@ async function selected(e) {
     fail(err);
   }
 }
+let activeCell=null,serial=Promise.resolve(),sheetId;
+const park=async(ctx,s,obj)=>{
+ const home=s.getRange("M2").load("left,top");
+ if(activeCell)s.getRange(activeCell.a).format.rowHeight=activeCell.h;
+ await ctx.sync();
+ activeCell=null;
+ Object.assign(obj,{left:home.left+1,top:home.top+1,width:158,height:20});
+ await ctx.sync();
+ document.body.classList.add("idle");
+};
+function moveTo(a){
+ const sig=reset();
+ main.scrollTop=0;main.scrollLeft=0;
+ serial=serial.then(()=>Excel.run(async ctx=>{
+  const s=ctx.workbook.worksheets.getItem(sheetId),shapes=s.shapes.load("items/name"),guard=s.getRange("S1").load("values");
+  await ctx.sync();
+  if(guard.values[0][0]!=="LKY_CELL_TEST_105"||shapes.items.length!==1)throw Error("guard");
+  const obj=shapes.items[0];
+  if(activeCell||!a)await park(ctx,s,obj);
+  if(!a||sig.aborted)return;
+  const row=a.slice(1),cell=s.getRange(a).load("left,top,width,height,values"),info=s.getRange("Q"+row+":T"+row).load("values"),config=s.getRange(a==="M5"?"R1":"R2").load("values");
+  await ctx.sync();if(sig.aborted)return;
+  const id=responseId(info.values[0][0],""),file={name:cell.values[0][0],url:info.values[0][3]};
+  resolveFile(file.url,file.name,id);
+  mapping=config.values[0][0];
+  activeCell={a,h:cell.height===300?24:cell.height};
+  cell.format.rowHeight=300;await ctx.sync();
+  cell.load("left,top,width,height");await ctx.sync();
+  Object.assign(obj,{left:cell.left+1,top:cell.top+1,width:cell.width-7,height:cell.height-7});
+  await ctx.sync();if(sig.aborted)return;
+  document.body.classList.remove("idle");
+  display(file,id,sig).catch(()=>{if(!sig.aborted)tell("SharePoint page unavailable")});
+ })).catch(err=>{if(!sig.aborted){document.body.classList.remove("idle");tell("Placement failed: "+(err.code||err.message).slice(0,55))}});
+}
+async function setupCell(ctx,s){
+ sheetId=s.id;
+ s.onSelectionChanged.add(e=>{
+  const a=e.address.split("!").pop().replaceAll("$","");
+  moveTo(a==="M5"||a==="O20"?a:null);
+ });
+ s.onDeactivated.add(()=>moveTo(null));
+ $("#close").onclick=()=>moveTo(null);
+ await ctx.sync();
+}
+
 Office.onReady(async () => { tell("Connecting to workbook…");
   try {
     await Excel.run(async (ctx) => {
-      const sheets = ctx.workbook.worksheets.load("items/name");
+      const sheets = ctx.workbook.worksheets.load("items/name,items/id");
       await ctx.sync();
       const list = sheets.items.filter((s) => /^Unique \(\d+\)$/.test(s.name));
       if (list.length !== 1) throw Error();
+      const marker=list[0].getRange("S1").load("values");await ctx.sync();
+      if(marker.values[0][0]==="LKY_CELL_TEST_105"){await setupCell(ctx,list[0]);return}
       const cfg=list[0].getRange("R1").load("values");await ctx.sync();mapping=String(cfg.values[0][0]||"");list[0].onSelectionChanged.add(selected);
       list[0].onDeactivated.add(() => {
         reset();
@@ -168,6 +215,7 @@ Office.onReady(async () => { tell("Connecting to workbook…");
       await ctx.sync();
     });
     reset();
+    if(sheetId)moveTo(null);
     if (!auth) tell("ITE sign-in configuration required");
   } catch {
     tell("Check Excel sign-in and the Unique worksheet");
