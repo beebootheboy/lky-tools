@@ -435,23 +435,6 @@ async function runPics(event,show){
 function showPics(event){return runPics(event,true);}
 function hidePics(event){return runPics(event,false);}
 let tracking=null;
-async function readLatestTempCount(){
- try{
- const site=new URL(host);
- const wb=new URL(Office.context.document.url);
- if(wb.origin!==site.origin||!wb.pathname.toLowerCase().startsWith('/teams/yh2/'))return null;
- const url=new URL("/teams/yh2/_api/web/GetFolderByServerRelativeUrl('/teams/yh2/Shared Documents/LKY-STEP/LKY Masterlists')/Files",site);
- url.searchParams.set('$select','Name');
- url.searchParams.set('$filter',"startswith(Name,'Temp(')");
- url.searchParams.set('$orderby','TimeCreated desc');
- url.searchParams.set('$top','1');
- const resp=await fetch(url,{method:'GET',credentials:'include',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{Accept:'application/json;odata=nometadata'},signal:AbortSignal.timeout(1200)});
- if(!resp.ok)return null;
- const data=await resp.json(),m=data.value?.[0]?.Name?.match(/^Temp\((\d+)\)\.xlsx$/i);
- return m&&Number.isSafeInteger(+m[1])?Number(m[1]):null;
- }catch{return null}
-}
-
 function reviewProgress(names){
  let onImport;
  let popup,closed=false,state={step:0},timer;
@@ -480,7 +463,7 @@ async function requestReview(action,event){
  });
  return gaps;
  }
- let fast=false;const countRead=action==='regenerate'?readLatestTempCount():Promise.resolve(null);
+ let fast=false;
  let phase=0,id=crypto.randomUUID(),start=Date.now(),skip=false,explicit=false;
  async function submit(){
  try{
@@ -489,6 +472,10 @@ async function requestReview(action,event){
  await ctx.sync();
  const sheet=sheets.items.find(s=>/^Unique \(\d+\)$/.test(s.name));
  if(!sheet||sheets.items.length!==2||!sheets.items.some(s=>/^Total \(\d+\)$/.test(s.name)))throw Error('layout');
+ const total=sheets.items.find(s=>s.name.startsWith('Total ('));
+ const cached=total.getRange('AS1').load('values');
+ const n=Number(sheet.name.match(/\d+/)[0]);
+ const status=n?sheet.getRange('C2:C'+(n+1)).load('values'):null;
  const headers=sheet.getRange('A1:Q1').load('values'),props=book.properties.custom,pending=props.getItemOrNullObject('LKYRequest').load('value');
  await ctx.sync();
  if(!headers.values[0].slice(15,17).includes('Response ID')||headers.values[0][2]!=='Valid/Invalid/check')throw Error('layout');
@@ -497,13 +484,15 @@ async function requestReview(action,event){
  if(job.id&&Date.now()-job.at<900000){id=job.id;return}
  }
  if(action==='regenerate'&&pending.isNullObject){
- const total=sheets.items.find(s=>s.name.startsWith('Total ('));
- const count=await countRead;
- if(count!==null&&total.name==='Total ('+count+')'&&await scan(ctx,sheet)===0){fast=true;return}
+ const count=cached.values[0][0];
+   if(Number.isSafeInteger(count)&&count>0&&total.name==='Total ('+count+')'&&
+      (!status||(status.values.length===n&&status.values.every(row=>String(row[0]??'').trim()!=='')))){
+     fast=true;return
+   }
  }
  props.add('LKYRequest',JSON.stringify({action,id,at:Date.now()}));await ctx.sync();
  });
- if(fast){bar.set(10);setTimeout(bar.close,650);return}
+ if(fast){bar.close();return}
  if(skip){
  bar.offer(()=>{if(!skip||bar.closed)return;skip=false;explicit=true;bar.set(1);submit()});
  bar.set(9);setTimeout(()=>{if(skip)bar.close()},6500);return
