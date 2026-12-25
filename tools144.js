@@ -454,11 +454,11 @@ async function requestReview(action,event){
  async function scan(ctx,sheet){
  const last=Number(sheet.name.match(/\d+/)[0])+1;
  if(last<2)return 0;
- const cells=sheet.getRange('B2:C'+last).load('texts'),ids=sheet.getRange('P2:P'+last).load('texts');await ctx.sync();
+ const cells=sheet.getRange('B2:C'+last).load('values'),ids=sheet.getRange('P2:P'+last).load('values');await ctx.sync();
  let gaps=0;
- cells.texts.forEach(([name,status],i)=>{
- if(!status.trim()){
- gaps++;names.set(ids.texts[i][0]||'row'+i,name.trim()||'Row '+(i+2));
+ cells.values.forEach(([name,status],i)=>{
+ if(!String(status??'').trim()){
+ gaps++;names.set(ids.values[i][0]||'row'+i,String(name??'').trim()||'Row '+(i+2));
  }
  });
  return gaps;
