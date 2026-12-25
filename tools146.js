@@ -439,7 +439,7 @@ function reviewProgress(){
  let popup,closed=false,state={stage:1,label:'Reading workbook…'},timer;
  function send(){if(popup&&!closed)try{popup.messageChild(JSON.stringify(state),{targetOrigin:location.origin})}catch{}}
  function close(){closed=true;clearInterval(timer);try{popup?.close()}catch{}}
- try{Office.context.ui.displayDialogAsync(new URL('progress146.html?meter=3',location.href).href,{height:16,width:32,displayInIframe:true},r=>{
+ try{Office.context.ui.displayDialogAsync(new URL('progress146.html?meter=4',location.href).href,{height:16,width:32,displayInIframe:true},r=>{
  if(r.status!==Office.AsyncResultStatus.Succeeded)return;
  popup=r.value;if(closed){close();return}
  popup.addEventHandler(Office.EventType.DialogEventReceived,close);
@@ -472,6 +472,11 @@ async function requestReview(action,event){
  if(!unique||!total||tabs.items.length!==2)throw Error('layout');
  const [job,result,done]=refs.map(r=>r.isNullObject?'':String(r.value||''));
  const current=job?JSON.parse(job):null;
+ const autoResult=result.match(/^(auto-(\d{13})) /);
+ const active=current?.id&&Date.now()-current.at<900000?current.id:
+ !current&&autoResult&&Date.now()-Number(autoResult[2])<900000&&!done.startsWith(autoResult[1]+' ')?autoResult[1]:'';
+ if(initial&&active.startsWith('auto-'))bar.set({stage:4,label:'Background job running'});
+ else
  if(initial)bar.set({stage:2,label:'Checking blank decisions…'});
  else if(done.startsWith(id+' '))bar.set({stage:5,label:'Verifying column C…'});
  const n=Number(unique.name.match(/\d+/)[0]),header=unique.getRange('A1:Q1').load('values');
@@ -483,7 +488,7 @@ async function requestReview(action,event){
  const count=Number(total.name.match(/\d+/)[0]);
  if(initial){
  before=count;base=snap.left;
- if(current?.id&&Date.now()-current.at<900000)id=current.id;
+ if(active)id=active;
  else{bar.set({...snap,stage:3,label:'Submitting request…'});props.add('LKYRequest',JSON.stringify({action,id,at:Date.now()}));await ctx.sync()}
  }else{
  if(done.startsWith(id+' ')){
@@ -495,6 +500,7 @@ async function requestReview(action,event){
  }
  const added=Math.max(0,count-before),reported=result.startsWith(id+' ');
  const state={...snap,added,stage:4};
+ if(id.startsWith('auto-'))return {...state,stage:reported?5:4,label:reported?'Background job · Finalising':'Background job running'};
  if(reported)return {...state,stage:5,label:snap.left?'Checking remaining decisions':'Finalising results'};
  if(initial&&current?.id===id)return {...state,label:'Following existing run'};
  if(snap.total&&!snap.left)return {...state,stage:5,label:'Decisions filled · Awaiting confirmation'};
