@@ -435,103 +435,79 @@ async function runPics(event,show){
 function showPics(event){return runPics(event,true);}
 function hidePics(event){return runPics(event,false);}
 let tracking=null;
-function reviewProgress(names){
- let onImport;
- let popup,closed=false,state={step:0},timer;
- function send(){if(popup&&!closed)try{popup.messageChild(JSON.stringify({...state,names:[...names.values()]}),{targetOrigin:location.origin})}catch{}}
+function reviewProgress(){
+ let popup,closed=false,state={label:'Reading Excel…'},timer;
+ function send(){if(popup&&!closed)try{popup.messageChild(JSON.stringify(state),{targetOrigin:location.origin})}catch{}}
  function close(){closed=true;clearInterval(timer);try{popup?.close()}catch{}}
- try{Office.context.ui.displayDialogAsync(new URL('progress146.html',location.href).href,{height:16,width:32,displayInIframe:true},r=>{
+ try{Office.context.ui.displayDialogAsync(new URL('progress146.html?meter=2',location.href).href,{height:16,width:32,displayInIframe:true},r=>{
  if(r.status!==Office.AsyncResultStatus.Succeeded)return;
  popup=r.value;if(closed){close();return}
  popup.addEventHandler(Office.EventType.DialogEventReceived,close);
- popup.addEventHandler(Office.EventType.DialogMessageReceived,e=>{if(e.origin&&e.origin!==location.origin)return;if(e.message==='import'&&state.step===9){onImport?.();return}send()});send();timer=setInterval(send,2000);
+ popup.addEventHandler(Office.EventType.DialogMessageReceived,e=>{if(!e.origin||e.origin===location.origin)send()});send();timer=setInterval(send,2000);
  })}catch{}
- return {offer(fn){onImport=fn},set(step,count=0){state={step,count};send()},close,get closed(){return closed}}
+ return {set(s){state=s;send()},close,get closed(){return closed}}
+}
+function meterSnapshot(rows,keys,tracked){
+ const pending=[],seen=new Set();
+ rows.forEach(([name,status],i)=>{
+ const key=String(keys[i][0]??'').trim();
+ if(!key||seen.has(key))throw Error('Response ID');
+ seen.add(key);
+ if(!String(status??'').trim()){
+ tracked.add(key);pending.push(String(name??'').trim()||'Row '+(i+2))
+ }
+ });
+ for(const key of tracked)if(!seen.has(key))tracked.delete(key);
+ return {name:pending[0]||'',total:tracked.size,filled:tracked.size-pending.length,left:pending.length}
 }
 async function requestReview(action,event){
  if(tracking&&!tracking.closed){event.completed();return}
- const names=new Map(),bar=reviewProgress(names);tracking=bar;
- async function scan(ctx,sheet){
- const last=parseInt(sheet.name.split('(')[1],10)+1;
- if(last<2)return 0;
- phase=2;const cells=sheet.getRange('B2:C'+last).load('values');await ctx.sync();phase=3;
- let gaps=0;
- cells.values.forEach(([name,status],i)=>{
- if(!String(status??'').trim()){
- gaps++;names.set('row'+i,String(name??'').trim()||'Row '+(i+2));
- }
- });
- return gaps;
- }
- let fast=false;
- let phase=0,id=crypto.randomUUID(),start=Date.now(),skip=false,explicit=false;
- async function submit(){
- try{
- await Excel.run(async ctx=>{
- const book=ctx.workbook,sheets=book.worksheets.load('items/name');
- await ctx.sync();
- const sheet=sheets.items.find(s=>/^Unique \(\d+\)$/.test(s.name));
- if(!sheet||sheets.items.length!==2||!sheets.items.some(s=>/^Total \(\d+\)$/.test(s.name)))throw Error('layout');
- const total=sheets.items.find(s=>s.name.startsWith('Total ('));
- const cached=total.getRange('AS1').load('values');
- const n=Number(sheet.name.match(/\d+/)[0]);
- const status=n?sheet.getRange('C2:C'+(n+1)).load('values'):null;
- const headers=sheet.getRange('A1:Q1').load('values'),props=book.properties.custom,pending=props.getItemOrNullObject('LKYRequest').load('value');
- await ctx.sync();
- if(!headers.values[0].slice(15,17).includes('Response ID')||headers.values[0][2]!=='Valid/Invalid/check')throw Error('layout');
- phase=1;if(action!=='regenerate'&&await scan(ctx,sheet)===0&&!explicit){skip=true;return}phase=4;if(!pending.isNullObject&&pending.value){
- const job=JSON.parse(pending.value);
- if(job.id&&Date.now()-job.at<900000){id=job.id;return}
- }
- if(action==='regenerate'&&pending.isNullObject){
- const count=cached.values[0][0];
-   if(Number.isSafeInteger(count)&&count>0&&total.name==='Total ('+count+')'&&
-      (!status||(status.values.length===n&&status.values.every(row=>String(row[0]??'').trim()!=='')))){
-     fast=true;return
-   }
- }
- props.add('LKYRequest',JSON.stringify({action,id,at:Date.now()}));await ctx.sync();
- });
- if(fast){bar.close();return}
- if(skip){
- bar.offer(()=>{if(!skip||bar.closed)return;skip=false;explicit=true;bar.set(1);submit()});
- bar.set(9);setTimeout(()=>{if(skip)bar.close()},6500);return
- }
- bar.set(1);
- }catch(err){bar.set(6,phase);return}finally{if(!explicit)event.completed()}
- let lastScan=0,remaining=names.size;while(!bar.closed){
- await new Promise(resolve=>setTimeout(resolve,1300));
- if(bar.closed)return;
- try{
- const step=await Excel.run(async ctx=>{
- const props=ctx.workbook.properties.custom;
+ const bar=tracking=reviewProgress(),tracked=new Set(),start=Date.now();
+ let id=crypto.randomUUID(),before,base,attempt=0;
+ async function read(ctx,initial){
+ const book=ctx.workbook,props=book.properties.custom,tabs=book.worksheets.load('items/name');
  const refs=['LKYRequest','LKYResult','LKYCompleted'].map(k=>props.getItemOrNullObject(k).load('value'));
  await ctx.sync();
+ const unique=tabs.items.find(s=>/^Unique \(\d+\)$/.test(s.name)),total=tabs.items.find(s=>/^Total \(\d+\)$/.test(s.name));
+ if(!unique||!total||tabs.items.length!==2)throw Error('layout');
  const [job,result,done]=refs.map(r=>r.isNullObject?'':String(r.value||''));
+ const current=job?JSON.parse(job):null;
+ const n=Number(unique.name.match(/\d+/)[0]),header=unique.getRange('A1:Q1').load('values');
+ const rows=n&&unique.getRange('B2:C'+(n+1)).load('values'),keys=n&&unique.getRange('P2:Q'+(n+1)).load('values');
+ await ctx.sync();
+ const col=header.values[0].slice(15).indexOf('Response ID');
+ if(col<0||header.values[0][2]!=='Valid/Invalid/check')throw Error('layout');
+ const snap=meterSnapshot(n?rows.values:[],n?keys.values.map(r=>[r[col]]):[],tracked);
+ const count=Number(total.name.match(/\d+/)[0]);
+ if(initial){
+ before=count;base=snap.left;
+ if(current?.id&&Date.now()-current.at<900000)id=current.id;
+ else{props.add('LKYRequest',JSON.stringify({action,id,at:Date.now()}));await ctx.sync()}
+ }else{
  if(done.startsWith(id+' ')){
- const missing=Number(done.split(' ')[1]);if(missing!==0)return [4,missing];
- const sheets=ctx.workbook.worksheets.load('items/name');await ctx.sync();
- const sheet=sheets.items.find(s=>/^Unique \(\d+\)$/.test(s.name));if(!sheet)throw Error('layout');
- const gaps=await scan(ctx,sheet);return gaps?[4,gaps]:[3,0]
+ const missing=Number(done.split(' ')[1]);
+ if(missing!==0||snap.left)return {...snap,label:'Incomplete',warn:true};
+ return {label:count===before&&!base&&!snap.total?'Up to date':'Complete',success:true}
  }
- if(Date.now()-lastScan>12000){
- const tabs=ctx.workbook.worksheets.load('items/name');await ctx.sync();
- const active=tabs.items.find(s=>/^Unique \(\d+\)$/.test(s.name));
- if(active){remaining=await scan(ctx,active);lastScan=Date.now();}
+ if(current&&current.id!==id)return {label:'Request replaced',warn:true};
  }
- if(job&&JSON.parse(job).id!==id)return [7,0];
- if(result.startsWith(id+' '))return [job&&remaining?2:11,0];
- if(names.size&&remaining===0)return [11,0];
- return [1,0]
- });
- bar.set(...step);
- if(step[0]===3){setTimeout(bar.close,650);return}
- if(step[0]>3&&step[0]!==11)return;
- }catch{bar.set(5)}
- if(Date.now()-start>360000){bar.set(8);return}
+ const imported=count>before;
+ const label=result.startsWith(id+' ')?'Finalising':snap.left?'Awaiting decisions':imported||snap.total?'Verifying changes':'Waiting for Power Automate';
+ return {...snap,label,added:Math.max(0,count-before)}
+ }
+ try{bar.set(await Excel.run(ctx=>read(ctx,true)))}catch{bar.set({label:'Could not start · Check workbook',warn:true});return}finally{event.completed()}
+ while(!bar.closed){
+ await new Promise(resolve=>setTimeout(resolve,attempt++<12?1800:4000));
+ if(bar.closed)return;
+ try{
+ const state=await Excel.run(ctx=>read(ctx,false));
+ bar.set(state);
+ if(state.success){setTimeout(bar.close,1300);return}
+ if(state.warn)return;
+ }catch{bar.set({label:'Reconnecting to Excel…'})}
+ if(Date.now()-start>360000){bar.set({label:'Still unconfirmed · Check Excel',warn:true});return}
  }
 }
-return submit();}
 async function reviewSheet(ctx){
   const tabs=ctx.workbook.worksheets.load("items/name");
   await ctx.sync();
