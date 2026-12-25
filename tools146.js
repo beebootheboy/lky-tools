@@ -474,7 +474,7 @@ async function requestReview(action,event){
  const headers=sheet.getRange('A1:Q1').load('values'),props=book.properties.custom,pending=props.getItemOrNullObject('LKYRequest').load('value');
  await ctx.sync();
  if(!headers.values[0].slice(15,17).includes('Response ID')||headers.values[0][2]!=='Valid/Invalid/check')throw Error('layout');
- phase=1;if(await scan(ctx,sheet)===0&&!explicit){skip=true;return}phase=4;if(!pending.isNullObject&&pending.value){
+ phase=1;if(action!=='regenerate'&&await scan(ctx,sheet)===0&&!explicit){skip=true;return}phase=4;if(!pending.isNullObject&&pending.value){
  const job=JSON.parse(pending.value);
  if(job.id&&Date.now()-job.at<900000){id=job.id;return}
  }
