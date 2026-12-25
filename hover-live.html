@@ -1,0 +1,185 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>LKY Hover</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#193444;font:14px "Segoe UI",sans-serif;height:100vh;display:flex;flex-direction:column}header,section,footer{display:flex;align-items:center;gap:8px;padding:10px 14px}header{background:#102c3b;color:white;flex-wrap:wrap}strong{margin-right:auto;font-size:16px}button,input{font:inherit;border:1px solid #bdcdd5;border-radius:6px;background:white;color:#164255;padding:5px 10px}button{cursor:pointer}button[aria-pressed=true]{background:#08796c;border-color:#58dfc6;color:white}input{min-width:0;flex:1}main{flex:1;overflow:auto;min-height:0}table{border-spacing:0;width:100%;white-space:nowrap;text-align:left}th,td{padding:9px 13px;border-bottom:1px solid #dce5e9;max-width:330px;overflow:hidden;text-overflow:ellipsis}th{position:sticky;top:0;background:#e9f1f5;color:#355464;font-size:12px}tbody tr:hover{background:#dbf5ee}td:first-child{font-weight:600}footer{font-size:12px;color:#486473}aside{position:fixed;background:#102b3c;box-shadow:0 5px 23px #09192955;color:white;pointer-events:none;padding:12px;width:min(305px,95vw);display:flex;align-items:center;gap:13px;border-radius:12px;border:1px solid #738b98;z-index:5}aside[hidden]{display:none}figure{margin:0;width:76px;height:96px;flex:none;background:#25465b;display:grid;place-items:center;text-align:center;font-size:12px;overflow:hidden;border-radius:6px}img{width:100%;height:96px;object-fit:contain}b{overflow-wrap:anywhere}p{margin:8px 0 0;color:#92ead8}
+aside,figure{background:transparent;border:0;box-shadow:none;backdrop-filter:none}aside{color:#061629;text-shadow:0 0 2px white,0 0 3px white,1px 1px white,-1px -1px white,-1px 1px white,1px -1px white}aside p{color:inherit;white-space:pre-line;line-height:1.55;font-weight:650}aside img{opacity:.68}aside b{font-weight:750}aside>div{opacity:.76}
+aside{width:min(210px,94vw);padding:3px;gap:7px;font-size:12px}figure,img{width:44px;height:56px}figure{font-size:10px}aside b,aside p{font-size:12px;line-height:1.2}aside p{margin-top:3px}</style>
+<header><strong>LKY Hover</strong><button id="on" aria-pressed="true">Hover On</button><button id="off" aria-pressed="false">Hover Off</button></header>
+<section><input type="search" aria-label="Search applicants" placeholder="Search name or course"><button id="reload">Refresh</button></section>
+<details style="padding:4px 12px"><summary>Photo setup</summary><input type=file id=setupfile accept=".xlsx"><button id=importPhotos disabled>Add matched photos</button><span id=msg>Select Temp workbook</span></details><main><table><thead><tr><th>Name<th>Decision<th>GPA<th>CCA<th>Institution<th>Course of Study</tr></thead><tbody></tbody></table></main>
+<footer role="status">Connecting to Excel…</footer>
+<aside hidden><figure></figure><div><b></b><p></p></div></aside>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<script>
+const $=x=>document.querySelector(x),card=$('aside'),statusLine=$('footer'),tbody=$('tbody'),pic=$('figure')
+let enabled=true,rows=[],epoch=0,timer,active=null,version=0,loading=false
+function hide(){clearTimeout(timer);epoch++;card.hidden=true;active=null;pic.replaceChildren()}
+function toggle(on){enabled=on;hide();$('#on').setAttribute('aria-pressed',String(on));$('#off').setAttribute('aria-pressed',String(!on))}
+$('#on').onclick=()=>toggle(true);$('#off').onclick=()=>toggle(false)
+function move(x,y){const w=card.offsetWidth,h=card.offsetHeight;card.style.left=Math.max(2,Math.min(innerWidth-w-2,x+w+19>innerWidth?x-w-14:x+14))+'px';card.style.top=Math.max(2,Math.min(innerHeight-h-2,y+12))+'px'}
+
+async function portrait(r,key){
+ let timeout
+ try{
+ const img=await Promise.race([Excel.run(async c=>{
+ const sheets=c.workbook.worksheets,s=sheets.getItem('_LKYPhotos'),ref=sheets.getItem(r.sheet).getRangeByIndexes(r.row,r.idcol,1,1)
+ const used=s.getUsedRange(true).load('rowCount')
+ await c.sync();if(key!==epoch)return
+ const meta=s.getRangeByIndexes(0,0,used.rowCount,3).load('values')
+ await c.sync();if(key!==epoch)return
+ const i=meta.values.findIndex(v=>v[0]===r.id)
+ if(i<0)return null
+ const [,fmt,n]=meta.values[i]
+ if(!['jpeg','png','mpo'].includes(fmt)||!(+n>0&&+n<160))throw Error()
+ const row=s.getRangeByIndexes(i,0,1,3+Number(n)).load('values')
+ ref.load('text');await c.sync()
+ if(key!==epoch)return
+ if(ref.text[0][0]!==r.id||row.values[0][0]!==r.id)throw Error()
+ const im=new Image();im.alt='Applicant photo'
+ im.src='data:image/'+(fmt==='mpo'?'jpeg':fmt)+';base64,'+row.values[0].slice(3).join('')
+ await im.decode();return im
+ }),new Promise((_,reject)=>{timeout=setTimeout(reject,10000)})])
+ if(key!==epoch)return
+ if(!img){pic.textContent='No photo';statusLine.textContent='No embedded photo';return}
+ pic.replaceChildren(img);statusLine.textContent='Embedded photo · '+img.naturalWidth+' × '+img.naturalHeight
+ }catch{if(key===epoch){pic.textContent='Unavailable';statusLine.textContent='Photo unavailable · Refresh and retry'}}finally{clearTimeout(timeout)}
+}
+function enter(r,x,y){
+ if(!enabled||r===active)return
+ hide();active=r;card.hidden=false;$('aside b').textContent=r.data[0];$('aside p').textContent='GPA '+(r.data[2]||'—')+'\nCCA '+(r.data[3]||'—');pic.textContent='Loading…';move(x,y)
+ const key=epoch;timer=setTimeout(()=>portrait(r,key),160)
+}
+function render(){
+ hide();const term=$('input').value.trim().toLowerCase(),items=rows.filter(r=>r.search.includes(term))
+ tbody.replaceChildren();const fragment=document.createDocumentFragment()
+ for(const r of items){const tr=document.createElement('tr');for(const value of r.data)tr.insertCell().textContent=value
+ tr.onpointermove=e=>{if(!enabled)return;enter(r,e.clientX,e.clientY);move(e.clientX,e.clientY)}
+ tr.onpointerleave=hide;fragment.append(tr)}
+ tbody.append(fragment);statusLine.textContent=items.length+' of '+rows.length+' applicants · Read only'
+}
+async function refresh(){
+ if(loading)return;loading=true;hide();rows=[];tbody.replaceChildren();statusLine.textContent='Reading Unique…'
+ try{
+ rows=await Excel.run(async c=>{
+ const sheets=c.workbook.worksheets.load('items/name');await c.sync()
+ const matches=sheets.items.filter(s=>/^Unique\s*\(\d+\)$/i.test(s.name))
+ if(matches.length!==1)throw Error('layout')
+ const sheet=matches[0],n=Number(sheet.name.match(/\d+/)[0]),header=sheet.getRange('A1:AS1').load('text')
+ await c.sync()
+ const h=header.text[0].map(s=>s.trim()),cols=[/^name$/i,/^valid\s*\/\s*invalid/i,/^(cumulative )?gpa\b/i,/^cca( grade)?$/i,/^institution$/i,/^course of study$/i,/^response id$/i].map(re=>h.findIndex(v=>re.test(v)))
+ cols[6]=h.lastIndexOf('Response ID');if(cols[1]===-1&&cols[6]===1)cols[1]=null;if(cols.includes(-1)||!/^photo/i.test(h[0]))throw Error('layout')
+ if(!n)return []
+ const ranges=cols.map(i=>i===null?null:sheet.getRangeByIndexes(1,i,n,1).load('text'));await c.sync()
+ const values=ranges.map(r=>r?r.text:Array.from({length:n},()=>['—'])),seen=new Set(),out=[]
+ for(let i=0;i<n;i++){let data=values.map(v=>v[i][0]),id=data.pop()
+ if(!id||seen.has(id))throw Error('layout')
+ seen.add(id);out.push({data,id,row:i+1,idcol:cols[6],sheet:sheet.name,search:data.join(' ').toLowerCase()})}
+ return out
+ });render()
+ }catch(e){statusLine.textContent=e.message==='layout'?'Check Unique headers and Response IDs.':'Could not read Excel. Click Refresh.'}finally{loading=false}
+}
+$('main').onscroll=hide;window.onblur=hide;window.onresize=hide;$('input').oninput=render;$('#reload').onclick=refresh
+Office.onReady(()=>refresh())
+
+async function indexWorkbook(file){
+ const bytes=async(start,len)=>new Uint8Array(await file.slice(start,start+len).arrayBuffer())
+ const view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength),decoder=new TextDecoder()
+ const tail=await bytes(Math.max(file.size-65557,0),65557),end=view(tail)
+ let off=tail.length-22
+ while(off>=0&&end.getUint32(off,true)!==0x06054b50)off--
+ if(off<0)throw Error('zip')
+ const size=end.getUint32(off+12,true)
+ if(size>16000000)throw Error('size')
+ const directory=await bytes(end.getUint32(off+16,true),size),dv=view(directory),files=new Map()
+ for(let i=0;i<size;){
+ if(dv.getUint32(i,true)!==0x02014b50)throw Error('dir')
+ const n=dv.getUint16(i+28,true),name=decoder.decode(directory.subarray(i+46,i+46+n))
+ files.set(name,{method:dv.getUint16(i+10,true),length:dv.getUint32(i+20,true),raw:dv.getUint32(i+24,true),offset:dv.getUint32(i+42,true)})
+ i+=46+n+dv.getUint16(i+30,true)+dv.getUint16(i+32,true)
+ }
+ async function read(name){
+ const f=files.get(name)
+ if(!f||f.raw>48000000||f.length>48000000)throw Error('entry')
+ const h=view(await bytes(f.offset,30)),start=f.offset+30+h.getUint16(26,true)+h.getUint16(28,true)
+ const blob=file.slice(start,start+f.length)
+ if(!f.method)return blob
+ if(f.method!==8)throw Error('compression')
+ const stream=blob.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(),parts=[]
+ let length=0
+ while(true){const {done,value}=await stream.read();if(done)break;length+=value.length;if(length>f.raw){await stream.cancel();throw Error('size')}parts.push(value)}
+ if(length!==f.raw)throw Error('size')
+ return new Blob(parts)
+ }
+ const xml=async path=>new DOMParser().parseFromString(await (await read('xl/'+path)).text(),'application/xml')
+ const all=(el,k)=>Array.from(el.getElementsByTagNameNS('*',k)),attr=(el,k)=>el.getAttribute(k)
+ const links=async path=>new Map(all(await xml(path),'Relationship').map(e=>[attr(e,'Id'),attr(e,'Target')]))
+ const rid=e=>e.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||attr(e,'r:id')
+ const ws=all(await xml('workbook.xml'),'sheet').find(s=>/^Unique\s*\(\d+\)$/i.test(attr(s,'name')))
+ const sheet=await xml((await links('_rels/workbook.xml.rels')).get(rid(ws)).replace(/^\/xl\//,''))
+ const strings=files.has('xl/sharedStrings.xml')?all(await xml('sharedStrings.xml'),'si').map(s=>s.textContent):[]
+ const values=all(await xml('richData/rdrichvalue.xml'),'rv'),ids=all(await xml('richData/richValueRel.xml'),'rel').map(rid)
+ const meta=all(all(await xml('metadata.xml'),'valueMetadata')[0],'bk'),media=await links('richData/_rels/richValueRel.xml.rels')
+ const val=c=>attr(c,'t')==='s'?strings[Number(c.textContent)]:c.textContent
+ const list=all(sheet,'row'),idHeader=all(list[0],'c').reverse().find(c=>val(c).trim()==='Response ID')
+ const nameCol=attr(all(list[0],'c').find(c=>val(c).trim()==='Name'),'r').replace(/\d+$/,'')
+ const col=attr(idHeader,'r').replace(/\d+$/,''),index=new Map()
+ for(const row of list.slice(1)){
+ const cells=all(row,'c'),at=k=>cells.find(c=>attr(c,'r')===k+attr(row,'r'))
+ const cell=at('A'),id=at(col)
+ if(!cell||!id||!cell.hasAttribute('vm'))continue
+ const bk=meta[Number(attr(cell,'vm'))-1],rv=values[Number(attr(all(bk,'rc')[0],'v'))]
+ const link=media.get(ids[Number(all(rv,'v')[0].textContent)])
+ if(!link||!at(nameCol))continue
+ const path='xl/media/'+link.split('/').pop()
+ if(!files.has(path)||!/[.](png|jpe?g|webp|gif|bmp|tmp)$/i.test(path))continue
+ const key=val(id).trim()
+ if(!key||index.has(key))throw Error('id '+col+' '+attr(row,'r')+' '+key.length+' '+index.size)
+ index.set(key,{path,name:val(at(nameCol)).trim()})
+ }
+ return {index,read}
+}
+
+const msg=document.querySelector('#msg'),btn=document.querySelector('#importPhotos'),file=document.querySelector('#setupfile')
+Office.onReady(()=>file.onchange=async()=>{
+ btn.disabled=true
+ try{
+ const src=await indexWorkbook(file.files[0])
+ const scan=async c=>{
+ const ws=c.workbook.worksheets.load('items/name');await c.sync()
+ if(ws.items.some(s=>s.name==='_LKYPhotos'))throw Error('exists')
+ const sheet=ws.items.find(s=>/^Unique *[(][0-9]+[)]$/.test(s.name))
+ const n=Number(sheet.name.split('(')[1].split(')')[0])
+ const h=sheet.getRange('A1:AS1').load('text');await c.sync()
+ const cols=h.text[0].map(v=>v.trim())
+ if(cols[0]!=='Photo'||cols[1]!=='Name'||cols.lastIndexOf('Response ID')<2)throw Error('layout')
+ const ids=sheet.getRangeByIndexes(1,cols.lastIndexOf('Response ID'),n,1).load('text'),names=sheet.getRangeByIndexes(1,1,n,1).load('text');await c.sync()
+ const matches=ids.text.map(([id],i)=>[id,src.index.get(id),names.text[i][0].trim()]).filter(([id,e,name])=>e&&e.name===name&&/^[a-f0-9]{24}$/i.test(id))
+ if(new Set(matches.map(r=>r[0])).size!==matches.length)throw Error('duplicate')
+ return matches}
+ const rows=await Excel.run(scan),data=[]
+ for(const [id,e] of rows){
+ const blob=await src.read(e.path)
+ const b=await new Promise((resolve,reject)=>{const f=new FileReader();f.onload=()=>resolve(f.result.split(',')[1]);f.onerror=reject;f.readAsDataURL(blob)})
+ const fmt=b.startsWith('/9j/')?'jpeg':b.startsWith('iVBOR')?'png':null
+ if(!fmt)throw Error('type')
+ const pieces=b.match(/.{1,24000}/g)
+ data.push([id,fmt,String(pieces.length),...pieces])}
+ msg.textContent=data.length+' matching photos';btn.disabled=!data.length
+ btn.onclick=async()=>{
+ btn.disabled=file.disabled=true
+ try{await Excel.run(async c=>{
+ if(JSON.stringify(await scan(c))!==JSON.stringify(rows))throw Error('changed')
+ const s=c.workbook.worksheets.add('_LKYPhotos');s.visibility='Hidden';await c.sync()
+ for(let i=0;i<data.length;i++){
+ const a=data[i],r=s.getRangeByIndexes(i,0,1,a.length)
+ r.numberFormat=[a.map(()=>'@')];r.values=[a.map(x=>/^[+=-]/.test(x)?"'"+x:x)]
+ await c.sync();r.load('values');await c.sync()
+ if(JSON.stringify(r.values[0])!==JSON.stringify(a))throw Error('verify')
+ msg.textContent='Verified '+(i+1)+' / '+data.length}
+ });msg.textContent='Verified '+data.length+' photos';refresh()}catch(e){msg.textContent+=' · stopped '+(e.code||'verification')}}
+ }catch(e){msg.textContent='Cannot prepare '+(e.code||'check workbook')}}
+)
+</script></html>
+
+
+
+
