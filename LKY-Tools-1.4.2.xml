@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0" xsi:type="TaskPaneApp">
+  <Id>9ae6460b-3c45-4454-b424-2c70a3bdff6e</Id>
+  <Version>1.4.2.0</Version>
+  <ProviderName>LKY Tools</ProviderName>
+  <DefaultLocale>en-US</DefaultLocale>
+  <DisplayName DefaultValue="LKY Tools"/>
+  <Description DefaultValue="View attachments, manage photos, refresh submissions and check eligibility."/>
+  <IconUrl DefaultValue="https://beebootheboy.github.io/lky-tools/Photo32.png"/>
+  <HighResolutionIconUrl DefaultValue="https://beebootheboy.github.io/lky-tools/Photo80.png"/>
+  <SupportUrl DefaultValue="https://beebootheboy.github.io/lky-tools/help.html"/>
+  <Hosts><Host Name="Workbook"/></Hosts>
+  <Requirements><Sets DefaultMinVersion="1.9"><Set Name="ExcelApi"/><Set Name="SharedRuntime" MinVersion="1.1"/></Sets></Requirements>
+  <DefaultSettings><SourceLocation DefaultValue="https://beebootheboy.github.io/lky-tools/tools140.html?v=142"/></DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts><Host xsi:type="Workbook"><Runtimes><Runtime resid="CommandsUrl" lifetime="long"/></Runtimes><DesktopFormFactor>
+      <FunctionFile resid="CommandsUrl"/>
+      <ExtensionPoint xsi:type="PrimaryCommandSurface">
+        <CustomTab id="LKY.Tab">
+          <Group id="LKY.Photos"><Label resid="Photos"/><Icon><bt:Image size="16" resid="Photo16"/><bt:Image size="32" resid="Photo32"/><bt:Image size="80" resid="Photo80"/></Icon>
+            <Control xsi:type="Button" id="LKY.Btn.Show">
+              <Label resid="PhotoLabel"/><Supertip><Title resid="PhotoLabel"/><Description resid="PhotoTip"/></Supertip>
+              <Icon><bt:Image size="16" resid="Photo16"/><bt:Image size="32" resid="Photo32"/><bt:Image size="80" resid="Photo80"/></Icon>
+              <Action xsi:type="ExecuteFunction"><FunctionName>showPics</FunctionName></Action>
+            </Control>
+            <Control xsi:type="Button" id="LKY.Btn.Hide">
+              <Label resid="ToggleLabel"/><Supertip><Title resid="ToggleLabel"/><Description resid="ToggleTip"/></Supertip>
+              <Icon><bt:Image size="16" resid="Toggle16"/><bt:Image size="32" resid="Toggle32"/><bt:Image size="80" resid="Toggle80"/></Icon>
+              <Action xsi:type="ExecuteFunction"><FunctionName>hidePics</FunctionName></Action>
+            </Control>
+          <Control xsi:type="Button" id="LKY.Btn.regenerate">
+              <Label resid="regenerateLabel"/><Supertip><Title resid="regenerateLabel"/><Description resid="regenerateTip"/></Supertip>
+              <Icon><bt:Image size="16" resid="Photo16"/><bt:Image size="32" resid="Photo32"/><bt:Image size="80" resid="Photo80"/></Icon>
+              <Action xsi:type="ExecuteFunction"><FunctionName>regenerate</FunctionName></Action>
+            </Control><Control xsi:type="Button" id="LKY.Btn.viewer">
+              <Label resid="viewerLabel"/><Supertip><Title resid="viewerLabel"/><Description resid="viewerTip"/></Supertip>
+              <Icon><bt:Image size="16" resid="Photo16"/><bt:Image size="32" resid="Photo32"/><bt:Image size="80" resid="Photo80"/></Icon>
+              <Action xsi:type="ExecuteFunction"><FunctionName>viewer</FunctionName></Action>
+            </Control></Group>
+          <Label resid="TabLabel"/>
+        </CustomTab>
+      </ExtensionPoint>
+    </DesktopFormFactor></Host></Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Photo16" DefaultValue="https://beebootheboy.github.io/lky-tools/Photo16.png"/>
+        <bt:Image id="Photo32" DefaultValue="https://beebootheboy.github.io/lky-tools/Photo32.png"/>
+        <bt:Image id="Photo80" DefaultValue="https://beebootheboy.github.io/lky-tools/Photo80.png"/>
+        <bt:Image id="Toggle16" DefaultValue="https://beebootheboy.github.io/lky-tools/Toggle16.png"/>
+        <bt:Image id="Toggle32" DefaultValue="https://beebootheboy.github.io/lky-tools/Toggle32.png"/>
+        <bt:Image id="Toggle80" DefaultValue="https://beebootheboy.github.io/lky-tools/Toggle80.png"/>
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="CommandsUrl" DefaultValue="https://beebootheboy.github.io/lky-tools/tools140.html?v=142"/>
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="TabLabel" DefaultValue="LKY Tools"/>
+        <bt:String id="Photos" DefaultValue="Applications"/>
+        <bt:String id="PhotoLabel" DefaultValue="Show pic"/>
+        <bt:String id="ToggleLabel" DefaultValue="Hide pic"/>
+      <bt:String id="regenerateLabel" DefaultValue="Regen &amp; Check"/><bt:String id="viewerLabel" DefaultValue="Viewer"/></bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="PhotoTip" DefaultValue="Show photos and move to column A on this row."/>
+        <bt:String id="ToggleTip" DefaultValue="Hide photos and compact rows for everyone."/>
+      <bt:String id="regenerateTip" DefaultValue="Refresh applicants and screen unreviewed submissions."/><bt:String id="viewerTip" DefaultValue="Open the selected attachment or document summary."/></bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>
+
