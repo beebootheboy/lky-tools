@@ -5,7 +5,7 @@ aside,figure{background:transparent;border:0;box-shadow:none;backdrop-filter:non
 aside{width:min(210px,94vw);padding:3px;gap:7px;font-size:12px}figure,img{width:44px;height:56px}figure{font-size:10px}aside b,aside p{font-size:12px;line-height:1.2}aside p{margin-top:3px}</style>
 <header><strong>LKY Hover</strong><button id="on" aria-pressed="true">Hover On</button><button id="off" aria-pressed="false">Hover Off</button></header>
 <section><input type="search" aria-label="Search applicants" placeholder="Search name or course"><button id="reload">Refresh</button></section>
-<details style="padding:4px 12px"><summary>Photo setup</summary><input type=file id=setupfile accept=".xlsx"><button id=importPhotos disabled>Add matched photos</button><span id=msg>Select Temp workbook</span></details><main><table><thead><tr><th>Name<th>Decision<th>GPA<th>CCA<th>Institution<th>Course of Study</tr></thead><tbody></tbody></table></main>
+<main><table><thead><tr><th>Name<th>Decision<th>GPA<th>CCA<th>Institution<th>Course of Study</tr></thead><tbody></tbody></table></main>
 <footer role="status">Connecting to Excel…</footer>
 <aside hidden><figure></figure><div><b></b><p></p></div></aside>
 <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
@@ -17,31 +17,61 @@ function toggle(on){enabled=on;hide();$('#on').setAttribute('aria-pressed',Strin
 $('#on').onclick=()=>toggle(true);$('#off').onclick=()=>toggle(false)
 function move(x,y){const w=card.offsetWidth,h=card.offsetHeight;card.style.left=Math.max(2,Math.min(innerWidth-w-2,x+w+19>innerWidth?x-w-14:x+14))+'px';card.style.top=Math.max(2,Math.min(innerHeight-h-2,y+12))+'px'}
 
+let book
+function rangeSource(url){
+ let size,tag
+ async function part(range){
+ const res=await fetch(url,{credentials:'include',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',headers:{Range:'bytes='+range},signal:AbortSignal.timeout(12000)})
+ if(res.status!==206){await res.body?.cancel();throw Error('Range unavailable')}
+ const m=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(res.headers.get('Content-Range')||'')
+ const et=res.headers.get('ETag')
+ if(!m||!et||tag&&tag!==et)throw Error('Version unavailable')
+ tag=et;size=Number(m[3])
+ const b=await res.arrayBuffer()
+ if(b.byteLength!==Number(m[2])-Number(m[1])+1||Number(m[1])!==(range[0]==='-'?Math.max(0,size-65557):parseInt(range)))throw Error('Range mismatch')
+ return b
+ }
+ return async()=>{
+ const tail=await part('-65557')
+ return {size,slice(a,b){const buffer=()=>a>=size-tail.byteLength?Promise.resolve(tail.slice(a-size+tail.byteLength,b-size+tail.byteLength)):part(a+'-'+(b-1))
+ return {arrayBuffer:buffer,blob:async()=>new Blob([await buffer()])}}}
+ }
+}
+async function currentBook(){
+ const u=new URL(Office.context.document.url)
+ if(u.protocol!=='https:'||!u.hostname.endsWith('.sharepoint.com')||u.port||!u.pathname.toLowerCase().endsWith('.xlsx'))throw Error('No workbook URL')
+ u.search='';u.hash=''
+ return indexWorkbook(await rangeSource(u.href)())
+}
 async function portrait(r,key){
- let timeout
  try{
- const img=await Promise.race([Excel.run(async c=>{
- const sheets=c.workbook.worksheets,s=sheets.getItem('_LKYPhotos'),ref=sheets.getItem(r.sheet).getRangeByIndexes(r.row,r.idcol,1,1)
- const used=s.getUsedRange(true).load('rowCount')
- await c.sync();if(key!==epoch)return
- const meta=s.getRangeByIndexes(0,0,used.rowCount,3).load('values')
- await c.sync();if(key!==epoch)return
- const i=meta.values.findIndex(v=>v[0]===r.id)
- if(i<0)return null
- const [,fmt,n]=meta.values[i]
- if(!['jpeg','png','mpo'].includes(fmt)||!(+n>0&&+n<160))throw Error()
- const row=s.getRangeByIndexes(i,0,1,3+Number(n)).load('values')
- ref.load('text');await c.sync()
+ const row=await Excel.run(async c=>{
+ const sh=c.workbook.worksheets.getItem(r.sheet)
+ const id=sh.getRangeByIndexes(r.row,r.idcol,1,1).load('text'),a=sh.getRangeByIndexes(r.row,0,1,1).load('valuesAsJson')
+ await c.sync()
+ if(id.text[0][0]!==r.id)throw Error()
+ return a.valuesAsJson[0][0]
+ })
  if(key!==epoch)return
- if(ref.text[0][0]!==r.id||row.values[0][0]!==r.id)throw Error()
  const im=new Image();im.alt='Applicant photo'
- im.src='data:image/'+(fmt==='mpo'?'jpeg':fmt)+';base64,'+row.values[0].slice(3).join('')
- await im.decode();return im
- }),new Promise((_,reject)=>{timeout=setTimeout(reject,10000)})])
+ let src
+ if(row.image?.data&&/^(jpeg|jpg|png|webp)$/i.test(row.image.type)){
+ src='data:image/'+row.image.type.toLowerCase().replace('jpg','jpeg')+';base64,'+row.image.data
+ }else{
+ statusLine.textContent='Reading live Column A…'
+ const wb=await (book??=currentBook()),e=wb.index.get(r.id)
  if(key!==epoch)return
- if(!img){pic.textContent='No photo';statusLine.textContent='No embedded photo';return}
- pic.replaceChildren(img);statusLine.textContent='Embedded photo · '+img.naturalWidth+' × '+img.naturalHeight
- }catch{if(key===epoch){pic.textContent='Unavailable';statusLine.textContent='Photo unavailable · Refresh and retry'}}finally{clearTimeout(timeout)}
+ if(!e||e.name!==r.data[0].trim()){pic.textContent='No photo';statusLine.textContent='No matching photo';return}
+ const blob=await wb.read(e.path)
+ src=URL.createObjectURL(blob)
+ }
+ try{im.src=src;await im.decode()}finally{if(src.startsWith('blob:'))URL.revokeObjectURL(src)}
+ if(key!==epoch)return
+ const ok=await Excel.run(async c=>{
+ const id=c.workbook.worksheets.getItem(r.sheet).getRangeByIndexes(r.row,r.idcol,1,1).load('text')
+ await c.sync();return id.text[0][0]===r.id})
+ if(ok&&key===epoch){pic.replaceChildren(im);statusLine.textContent='Column A · '+im.naturalWidth+' × '+im.naturalHeight}
+ }catch(e){book=null;if(key===epoch){pic.textContent='Unavailable';statusLine.textContent=['Range unavailable','Version unavailable','No workbook URL'].includes(e.message)?e.message:'Live photo access unavailable'}}
 }
 function enter(r,x,y){
  if(!enabled||r===active)return
@@ -57,7 +87,7 @@ function render(){
  tbody.append(fragment);statusLine.textContent=items.length+' of '+rows.length+' applicants · Read only'
 }
 async function refresh(){
- if(loading)return;loading=true;hide();rows=[];tbody.replaceChildren();statusLine.textContent='Reading Unique…'
+ if(loading)return;loading=true;book=null;hide();rows=[];tbody.replaceChildren();statusLine.textContent='Reading Unique…'
  try{
  rows=await Excel.run(async c=>{
  const sheets=c.workbook.worksheets.load('items/name');await c.sync()
@@ -100,7 +130,7 @@ async function indexWorkbook(file){
  const f=files.get(name)
  if(!f||f.raw>48000000||f.length>48000000)throw Error('entry')
  const h=view(await bytes(f.offset,30)),start=f.offset+30+h.getUint16(26,true)+h.getUint16(28,true)
- const blob=file.slice(start,start+f.length)
+ const blob=await file.slice(start,start+f.length).blob()
  if(!f.method)return blob
  if(f.method!==8)throw Error('compression')
  const stream=blob.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(),parts=[]
@@ -138,48 +168,4 @@ async function indexWorkbook(file){
  return {index,read}
 }
 
-const msg=document.querySelector('#msg'),btn=document.querySelector('#importPhotos'),file=document.querySelector('#setupfile')
-Office.onReady(()=>file.onchange=async()=>{
- btn.disabled=true
- try{
- const src=await indexWorkbook(file.files[0])
- const scan=async c=>{
- const ws=c.workbook.worksheets.load('items/name');await c.sync()
- if(ws.items.some(s=>s.name==='_LKYPhotos'))throw Error('exists')
- const sheet=ws.items.find(s=>/^Unique *[(][0-9]+[)]$/.test(s.name))
- const n=Number(sheet.name.split('(')[1].split(')')[0])
- const h=sheet.getRange('A1:AS1').load('text');await c.sync()
- const cols=h.text[0].map(v=>v.trim())
- if(cols[0]!=='Photo'||cols[1]!=='Name'||cols.lastIndexOf('Response ID')<2)throw Error('layout')
- const ids=sheet.getRangeByIndexes(1,cols.lastIndexOf('Response ID'),n,1).load('text'),names=sheet.getRangeByIndexes(1,1,n,1).load('text');await c.sync()
- const matches=ids.text.map(([id],i)=>[id,src.index.get(id),names.text[i][0].trim()]).filter(([id,e,name])=>e&&e.name===name&&/^[a-f0-9]{24}$/i.test(id))
- if(new Set(matches.map(r=>r[0])).size!==matches.length)throw Error('duplicate')
- return matches}
- const rows=await Excel.run(scan),data=[]
- for(const [id,e] of rows){
- const blob=await src.read(e.path)
- const b=await new Promise((resolve,reject)=>{const f=new FileReader();f.onload=()=>resolve(f.result.split(',')[1]);f.onerror=reject;f.readAsDataURL(blob)})
- const fmt=b.startsWith('/9j/')?'jpeg':b.startsWith('iVBOR')?'png':null
- if(!fmt)throw Error('type')
- const pieces=b.match(/.{1,24000}/g)
- data.push([id,fmt,String(pieces.length),...pieces])}
- msg.textContent=data.length+' matching photos';btn.disabled=!data.length
- btn.onclick=async()=>{
- btn.disabled=file.disabled=true
- try{await Excel.run(async c=>{
- if(JSON.stringify(await scan(c))!==JSON.stringify(rows))throw Error('changed')
- const s=c.workbook.worksheets.add('_LKYPhotos');s.visibility='Hidden';await c.sync()
- for(let i=0;i<data.length;i++){
- const a=data[i],r=s.getRangeByIndexes(i,0,1,a.length)
- r.numberFormat=[a.map(()=>'@')];r.values=[a.map(x=>/^[+=-]/.test(x)?"'"+x:x)]
- await c.sync();r.load('values');await c.sync()
- if(JSON.stringify(r.values[0])!==JSON.stringify(a))throw Error('verify')
- msg.textContent='Verified '+(i+1)+' / '+data.length}
- });msg.textContent='Verified '+data.length+' photos';refresh()}catch(e){msg.textContent+=' · stopped '+(e.code||'verification')}}
- }catch(e){msg.textContent='Cannot prepare '+(e.code||'check workbook')}}
-)
 </script></html>
-
-
-
-
