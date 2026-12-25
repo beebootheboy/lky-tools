@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Regen &amp; Check</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f9fa;color:#112f39;font:14px "Segoe UI",sans-serif;display:grid;place-items:center;min-height:100vh}main{width:100%;max-width:560px;padding:clamp(12px,5vw,28px)}header{display:flex;justify-content:space-between;color:#156c68;font-weight:650;letter-spacing:.08em;font-size:12px}h1{font-size:clamp(16px,5vw,22px);margin:14px 0}progress{width:100%;height:10px;accent-color:#008275}p{margin:9px 0 0;color:#45616c;line-height:1.4}time{font-variant-numeric:tabular-nums}body.warn progress{accent-color:#a85804}body.warn h1{color:#92410c}
+</style><main><header>LKY &nbsp; / &nbsp; REGEN &amp; CHECK<time>00:00</time></header><div role="status"><h1>Connecting to Excel…</h1><progress aria-label="Workflow stages"></progress><p>Keep this workbook open to follow progress.</p></div></main>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script><script>
+const start=Date.now(),clock=setInterval(()=>{let s=Math.floor((Date.now()-start)/1000);document.querySelector('time').textContent=[Math.floor(s/60),s%60].map(x=>String(x).padStart(2,'0')).join(':')},1000);
+Office.onReady(()=>{Office.context.ui.addHandlerAsync(Office.EventType.DialogParentMessageReceived,e=>{
+if(e.origin&&e.origin!==location.origin)return;
+const {step,count}=JSON.parse(e.message),labels=['Connecting to Excel…','Refreshing applicants and checking eligibility…','Finalising course checks…','All rows checked',count+' row(s) still need a decision','Reconnecting to Excel…','Could not submit the request','Another request replaced this one','Completion is still unconfirmed'];
+document.querySelector('h1').textContent=labels[step];
+const bar=document.querySelector('progress');
+if(step===3)bar.value=1;else if(step>=4&&step!==5)bar.value=0;else bar.removeAttribute('value');
+document.body.classList.toggle('warn',step>=4&&step!==5);
+if(step>=3&&step!==5)clearInterval(clock);
+document.querySelector('p').textContent=step===3?'Excel confirmed Valid, Invalid or Check for every row.':step===4?'Check column C for missing or unexpected values.':step===6?'Check workbook access and try again.':step>=7?'Check the Power Automate run history.':'Waiting for the saved results. You can close this window without cancelling the run.'
+},()=>Office.context.ui.messageParent('ready',{targetOrigin:location.origin}))})
+</script></html>
