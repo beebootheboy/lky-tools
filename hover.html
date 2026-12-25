@@ -4,7 +4,7 @@
 aside,figure{background:transparent;border:0;box-shadow:none;backdrop-filter:none}aside{color:#061629;text-shadow:0 0 2px white,0 0 3px white,1px 1px white,-1px -1px white,-1px 1px white,1px -1px white}aside p{color:inherit;white-space:pre-line;line-height:1.55;font-weight:650}aside img{opacity:.68}aside b{font-weight:750}aside>div{opacity:.76}
 aside{width:min(210px,94vw);padding:3px;gap:7px;font-size:12px}figure,img{width:44px;height:56px}figure{font-size:10px}aside b,aside p{font-size:12px;line-height:1.2}aside p{margin-top:3px}</style>
 <header><strong>LKY Hover</strong><button id="on" aria-pressed="true">Hover On</button><button id="off" aria-pressed="false">Hover Off</button></header>
-<section><input type="search" aria-label="Search applicants" placeholder="Search name or course"><input type="file" accept=".xlsx" hidden id="file"><button id="pick">Excel photos</button><button id="reload">Refresh</button></section>
+<section><input type="search" aria-label="Search applicants" placeholder="Search name or course"><input type="file" accept=".xlsx" hidden id="file"><button id="pick">Load Temp</button><button id="reload">Refresh</button></section>
 <main><table><thead><tr><th>Name<th>Decision<th>GPA<th>CCA<th>Institution<th>Course of Study</tr></thead><tbody></tbody></table></main>
 <footer role="status">Connecting to Excel…</footer>
 <aside hidden><figure></figure><div><b></b><p></p></div></aside>
@@ -57,6 +57,7 @@ async function indexWorkbook(file){
  const meta=all(all(await xml('metadata.xml'),'valueMetadata')[0],'bk'),media=await links('richData/_rels/richValueRel.xml.rels')
  const val=c=>attr(c,'t')==='s'?strings[Number(c.textContent)]:c.textContent
  const list=all(sheet,'row'),idHeader=all(list[0],'c').reverse().find(c=>val(c).trim()==='Response ID')
+ const nameCol=attr(all(list[0],'c').find(c=>val(c).trim()==='Name'),'r').replace(/\d+$/,'')
  const col=attr(idHeader,'r').replace(/\d+$/,''),index=new Map()
  for(const row of list.slice(1)){
  const cells=all(row,'c'),at=k=>cells.find(c=>attr(c,'r')===k+attr(row,'r'))
@@ -64,12 +65,12 @@ async function indexWorkbook(file){
  if(!cell||!id||!cell.hasAttribute('vm'))continue
  const bk=meta[Number(attr(cell,'vm'))-1],rv=values[Number(attr(all(bk,'rc')[0],'v'))]
  const link=media.get(ids[Number(all(rv,'v')[0].textContent)])
- if(!link||!at('B'))continue
+ if(!link||!at(nameCol))continue
  const path='xl/media/'+link.split('/').pop()
- if(!files.has(path)||!/[.](png|jpe?g|webp|gif|bmp)$/i.test(path))continue
+ if(!files.has(path)||!/[.](png|jpe?g|webp|gif|bmp|tmp)$/i.test(path))continue
  const key=val(id).trim()
  if(!key||index.has(key))throw Error('id '+col+' '+attr(row,'r')+' '+key.length+' '+index.size)
- index.set(key,{path,name:val(at('B')).trim()})
+ index.set(key,{path,name:val(at(nameCol)).trim()})
  }
  return {index,read}
 }
@@ -77,7 +78,9 @@ async function localPhoto(r){
  const entry=photoIndex?.index.get(r.id)
  if(!entry||entry.name!==r.data[0].trim())return null
  const blob=await photoIndex.read(entry.path)
- const mime=entry.path.split('.').pop().toLowerCase().replace(/^jpg$/,'jpeg')
+ const sig=new Uint8Array(await blob.slice(0,12).arrayBuffer())
+ const mime=sig[0]===255&&sig[1]===216&&sig[2]===255?'jpeg':sig[0]===137&&sig[1]===80?'png':sig[0]===71&&sig[1]===73?'gif':sig[0]===66&&sig[1]===77?'bmp':String.fromCharCode(...sig.slice(8))==='WEBP'?'webp':''
+ if(!mime)return null
  return new Promise((ok,fail)=>{const fr=new FileReader;fr.onload=()=>ok(fr.result);fr.onerror=fail;fr.readAsDataURL(blob.slice(0,blob.size,'image/'+mime))})
 }
 $('#pick').onclick=()=>$('#file').click()
@@ -88,8 +91,8 @@ $('#file').onchange=async e=>{
  const parsed=await indexWorkbook(file)
  const matched=rows.filter(r=>parsed.index.get(r.id)?.name===r.data[0].trim()).length
  if(!matched)throw Error('No matches')
- photoIndex=parsed;statusLine.textContent=matched+' of '+rows.length+' photos matched · Local session'
- }catch{statusLine.textContent='No usable matches. Select a saved copy of this workbook.'}
+ photoIndex=parsed;statusLine.textContent=(/^Temp\(\d+\)\.xlsx$/i.test(file.name)?file.name+' · ':'')+matched+' of '+rows.length+' photos matched · Local session'
+ }catch{statusLine.textContent='No usable matches. Select the latest Temp(xx).xlsx.'}
  e.target.value=''
 }
 
