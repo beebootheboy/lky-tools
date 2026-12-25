@@ -21,7 +21,7 @@ let book
 function rangeSource(url){
  let size,tag
  async function part(range){
- const res=await fetch(url,{credentials:'include',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',headers:{Range:'bytes='+range},signal:AbortSignal.timeout(12000)})
+ const res=await fetch(url,{credentials:'include',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',headers:{Range:'bytes='+range},signal:AbortSignal.timeout(12000)}).catch(()=>{throw Error('SharePoint request blocked')})
  if(res.status!==206){await res.body?.cancel();throw Error('Range unavailable')}
  const m=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(res.headers.get('Content-Range')||'')
  const et=res.headers.get('ETag')
@@ -38,7 +38,7 @@ function rangeSource(url){
  }
 }
 async function currentBook(){
- const u=new URL(Office.context.document.url)
+ if(!Office.context.document.url)throw Error('No workbook URL');const u=new URL(Office.context.document.url)
  if(u.protocol!=='https:'||!u.hostname.endsWith('.sharepoint.com')||u.port||!u.pathname.toLowerCase().endsWith('.xlsx'))throw Error('No workbook URL')
  u.search='';u.hash=''
  return indexWorkbook(await rangeSource(u.href)())
@@ -51,11 +51,11 @@ async function portrait(r,key){
  await c.sync()
  if(id.text[0][0]!==r.id)throw Error()
  return a.valuesAsJson[0][0]
- })
+ }).catch(()=>null)
  if(key!==epoch)return
  const im=new Image();im.alt='Applicant photo'
  let src
- if(row.image?.data&&/^(jpeg|jpg|png|webp)$/i.test(row.image.type)){
+ if(row?.image?.data&&/^(jpeg|jpg|png|webp)$/i.test(row.image.type)){
  src='data:image/'+row.image.type.toLowerCase().replace('jpg','jpeg')+';base64,'+row.image.data
  }else{
  statusLine.textContent='Reading live Column A…'
@@ -71,7 +71,7 @@ async function portrait(r,key){
  const id=c.workbook.worksheets.getItem(r.sheet).getRangeByIndexes(r.row,r.idcol,1,1).load('text')
  await c.sync();return id.text[0][0]===r.id})
  if(ok&&key===epoch){pic.replaceChildren(im);statusLine.textContent='Column A · '+im.naturalWidth+' × '+im.naturalHeight}
- }catch(e){book=null;if(key===epoch){pic.textContent='Unavailable';statusLine.textContent=['Range unavailable','Version unavailable','No workbook URL'].includes(e.message)?e.message:'Live photo access unavailable'}}
+ }catch(e){book=null;if(key===epoch){pic.textContent='Unavailable';statusLine.textContent=['SharePoint request blocked','Range unavailable','Version unavailable','No workbook URL'].includes(e.message)?e.message:'Image lookup or verification failed'}}
 }
 function enter(r,x,y){
  if(!enabled||r===active)return
