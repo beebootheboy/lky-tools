@@ -436,10 +436,10 @@ function showPics(event){return runPics(event,true);}
 function hidePics(event){return runPics(event,false);}
 let tracking=null;
 function reviewProgress(){
- let popup,closed=false,state={label:'Reading Excel…'},timer;
+ let popup,closed=false,state={stage:1,label:'Reading workbook…'},timer;
  function send(){if(popup&&!closed)try{popup.messageChild(JSON.stringify(state),{targetOrigin:location.origin})}catch{}}
  function close(){closed=true;clearInterval(timer);try{popup?.close()}catch{}}
- try{Office.context.ui.displayDialogAsync(new URL('progress146.html?meter=2',location.href).href,{height:16,width:32,displayInIframe:true},r=>{
+ try{Office.context.ui.displayDialogAsync(new URL('progress146.html?meter=3',location.href).href,{height:16,width:32,displayInIframe:true},r=>{
  if(r.status!==Office.AsyncResultStatus.Succeeded)return;
  popup=r.value;if(closed){close();return}
  popup.addEventHandler(Office.EventType.DialogEventReceived,close);
@@ -472,6 +472,8 @@ async function requestReview(action,event){
  if(!unique||!total||tabs.items.length!==2)throw Error('layout');
  const [job,result,done]=refs.map(r=>r.isNullObject?'':String(r.value||''));
  const current=job?JSON.parse(job):null;
+ if(initial)bar.set({stage:2,label:'Checking blank decisions…'});
+ else if(done.startsWith(id+' '))bar.set({stage:5,label:'Verifying column C…'});
  const n=Number(unique.name.match(/\d+/)[0]),header=unique.getRange('A1:Q1').load('values');
  const rows=n&&unique.getRange('B2:C'+(n+1)).load('values'),keys=n&&unique.getRange('P2:Q'+(n+1)).load('values');
  await ctx.sync();
@@ -482,18 +484,24 @@ async function requestReview(action,event){
  if(initial){
  before=count;base=snap.left;
  if(current?.id&&Date.now()-current.at<900000)id=current.id;
- else{props.add('LKYRequest',JSON.stringify({action,id,at:Date.now()}));await ctx.sync()}
+ else{bar.set({...snap,stage:3,label:'Submitting request…'});props.add('LKYRequest',JSON.stringify({action,id,at:Date.now()}));await ctx.sync()}
  }else{
  if(done.startsWith(id+' ')){
  const missing=Number(done.split(' ')[1]);
- if(missing!==0||snap.left)return {...snap,label:'Incomplete',warn:true};
- return {label:count===before&&!base&&!snap.total?'Up to date':'Complete',success:true}
+ if(missing!==0||snap.left)return {...snap,stage:5,label:'Incomplete',warn:true};
+ return {stage:6,added:Math.max(0,count-before),label:count===before&&!base&&!snap.total?'Up to date':'Complete',success:true}
  }
  if(current&&current.id!==id)return {label:'Request replaced',warn:true};
  }
- const imported=count>before;
- const label=result.startsWith(id+' ')?'Finalising':snap.left?'Awaiting decisions':imported||snap.total?'Verifying changes':'Waiting for Power Automate';
- return {...snap,label,added:Math.max(0,count-before)}
+ const added=Math.max(0,count-before),reported=result.startsWith(id+' ');
+ const state={...snap,added,stage:4};
+ if(reported)return {...state,stage:5,label:snap.left?'Checking remaining decisions':'Finalising results'};
+ if(initial&&current?.id===id)return {...state,label:'Following existing run'};
+ if(snap.total&&!snap.left)return {...state,stage:5,label:'Decisions filled · Awaiting confirmation'};
+ if(snap.filled)return {...state,label:'Decisions partially filled'};
+ if(added)return {...state,label:snap.left?'Imported · Awaiting decisions':'Import saved · Awaiting confirmation'};
+ if(snap.left)return {...state,label:'Awaiting eligibility results'};
+ return {...state,label:'Waiting for Power Automate'};
  }
  try{bar.set(await Excel.run(ctx=>read(ctx,true)))}catch{bar.set({label:'Could not start · Check workbook',warn:true});return}finally{event.completed()}
  while(!bar.closed){
@@ -637,5 +645,3 @@ Office.actions.associate('regenerate',e=>requestReview('regenerate',e));
 Office.actions.associate('showPics',showPics);
 Office.actions.associate('hidePics',hidePics);
 Office.onReady(async()=>{reset();try{await Office.addin.hide();await connect();await openPhotos();await armPhotos()}catch{tell('Open Viewer in the permanent workbook.')}});
-
-

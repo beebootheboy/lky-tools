@@ -1,7 +1,17 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Regen &amp; Check</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f7fbfa;color:#103a39;font:600 clamp(11px,3.5vw,17px) "Segoe UI",sans-serif;display:grid;align-items:center;height:100vh;overflow:hidden}main{width:100vw;padding:0 5vw}header,section{display:flex;align-items:center;justify-content:space-between;gap:8px}header{font-size:.8em;color:#10685e}section{height:42vh}span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}b,time{white-space:nowrap;font-variant-numeric:tabular-nums}progress{display:block;width:100%;height:min(10vh,10px);border:none;border-radius:8px;overflow:hidden;background:#d8e8e4;accent-color:#008269}progress::-webkit-progress-bar{background:#d8e8e4}progress::-webkit-progress-value{background:#008269;border-radius:8px}progress:indeterminate{appearance:none;background:linear-gradient(100deg,#d8e8e4 30%,#008269 50%,#d8e8e4 70%) 100%/250% 100%;animation:wait 1.8s linear infinite}progress:indeterminate::-webkit-progress-bar{background:transparent}@keyframes wait{to{background-position:-65%}}.warn header,.warn section{color:#99430b}.warn progress{visibility:hidden}@media(prefers-reduced-motion:reduce){progress:indeterminate{animation:none;background-position:center}}
-</style><main><header><span>Regen &amp; Check</span><time>0s</time></header><section role="status"><span>Connecting…</span><b></b></section><progress aria-label="Confirmed decisions"></progress></main>
+*{box-sizing:border-box}body{margin:0;height:100vh;overflow:hidden;display:grid;align-items:center;background:radial-gradient(ellipse at 50% 130%,#17395a,#101d30 62%,#0b1524);color:#f7fbff;font:600 clamp(11px,min(4vw,17vh),18px) "Segoe UI",sans-serif}main{width:100vw;padding:0 5vw}header,section{display:flex;align-items:center;justify-content:space-between;gap:8px}header{font-size:.8em;color:#90dfff}section{height:29vh}span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}time,b{white-space:nowrap;font-variant-numeric:tabular-nums}time{color:#b5c6dc}b{font-size:.86em;color:#dbeeff}
+nav{--pos:0%;position:relative;margin:clamp(10px,24vh,38px) 4px 4px;height:clamp(4px,6vh,8px);border-radius:30px;background:linear-gradient(#687481,#fcfeff 22%,#b4bec8 46%,#596574 78%,#97a5ae);box-shadow:0 2px 3px #020913,0 0 0 1px #02091488;display:flex;justify-content:space-between;align-items:center}
+nav:before{content:"";position:absolute;inset:0;right:calc(100% - var(--pos));border-radius:inherit;background:linear-gradient(#0879ff,#dcffff 29%,#40ceff 50%,#0352d4 81%,#109aff);box-shadow:0 0 9px #168aff;transition:right .32s}
+i{height:120%;width:2px;position:relative;background:#25344999;border-right:1px solid #ffffff8c}i.past,i.now{background:#abf5ff}i:first-child,i:nth-child(6){opacity:0}
+svg{position:absolute;left:var(--pos);bottom:15%;transform:translateX(-50%);height:min(29vh,46px);overflow:visible;filter:drop-shadow(0 0 4px #168aff) drop-shadow(0 0 8px #006affb0);transition:left .32s}
+path{transform-origin:20px 47px;animation:burn .42s ease-in-out infinite alternate}path:nth-of-type(2){animation-duration:.31s;animation-delay:-.2s}path:last-of-type{animation-duration:.23s}
+@keyframes burn{0%{transform:skewX(-5deg) scale(.96,.87)}42%{transform:skewX(3deg) scale(1.05,1)}73%{transform:skewX(-2deg) scale(.94,.91)}100%{transform:skewX(6deg) scale(1,.98)}}
+progress{position:absolute;width:1px;height:1px;opacity:0}.warn header,.warn section{color:#ffd49b}.warn svg{display:none}.done path{animation:none}@media(prefers-reduced-motion:reduce){path{animation:none}svg,nav:before{transition:none}}
+</style><main><header><span>Regen &amp; Check</span><time>0s</time></header><section role="status"><span>Connecting…</span><b></b></section><nav aria-label="Processing steps"><i></i><i></i><i></i><i></i><i></i><i></i><svg viewBox="0 0 40 48" aria-hidden="true"><defs><linearGradient id="blue" x2="0" y2="1"><stop stop-color="#71eaff"/><stop offset=".4" stop-color="#076cff"/><stop offset="1" stop-color="#003cff"/></linearGradient></defs>
+<path fill="url(#blue)" d="M20 47C5 47 0 33 9 20Q8 29 13 29C10 17 26 12 20 0C35 12 23 21 30 25Q34 23 33 15C46 37 32 47 20 47Z"/>
+<path fill="#14dfff" d="M20 47Q5 44 12 30L16 36C14 26 25 21 22 12C31 22 23 29 28 33L32 27Q35 45 20 47Z"/>
+<path fill="#efffff" d="M20 47Q12 45 17 36L19 40Q18 35 23 28C21 37 33 43 20 47Z"/></svg></nav><progress aria-label="Confirmed decisions"></progress></main>
 <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script><script>
 const start=Date.now(),q=s=>document.querySelector(s),bar=q('progress');
 let finished=false;
@@ -12,7 +22,12 @@ Office.onReady(()=>Office.context.ui.addHandlerAsync(Office.EventType.DialogPare
  if(typeof s.label!=='string')return;
  finished=!!(s.warn||s.success);
  document.body.classList.toggle('warn',!!s.warn);
- q('header span').textContent=(s.name?s.label:'Regen & Check')+(s.added?' · '+s.added+' imported':'');
+ const stage=s.stage||0;
+ document.body.classList.toggle('done',!!s.success);
+ if(stage)q('nav').style.setProperty('--pos',Math.min(100,20*(stage-1+(stage===4&&s.left?s.filled/s.total:0)))+'%');
+ document.querySelectorAll('i').forEach((el,i)=>el.className=i+1<stage||s.success?'past':i+1===stage?'now':'');
+ const phase=['Regen & Check','Workbook','Blank rows','Queue','Processing','Verification','Finished'][stage];
+ q('header span').textContent=(stage?stage+'/6 · ':'')+(s.name?s.label:phase)+(s.added?' · +'+s.added:'');
  q('section span').textContent=s.name||s.label;
  q('b').textContent=s.left?s.filled+'/'+s.total+' filled':'';
  if(s.success){bar.max=1;bar.value=1}
