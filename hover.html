@@ -1,6 +1,7 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>LKY Hover</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#193444;font:14px "Segoe UI",sans-serif;height:100vh;display:flex;flex-direction:column}header,section,footer{display:flex;align-items:center;gap:8px;padding:10px 14px}header{background:#102c3b;color:white;flex-wrap:wrap}strong{margin-right:auto;font-size:16px}button,input{font:inherit;border:1px solid #bdcdd5;border-radius:6px;background:white;color:#164255;padding:5px 10px}button{cursor:pointer}button[aria-pressed=true]{background:#08796c;border-color:#58dfc6;color:white}input{min-width:0;flex:1}main{flex:1;overflow:auto;min-height:0}table{border-spacing:0;width:100%;white-space:nowrap;text-align:left}th,td{padding:9px 13px;border-bottom:1px solid #dce5e9;max-width:330px;overflow:hidden;text-overflow:ellipsis}th{position:sticky;top:0;background:#e9f1f5;color:#355464;font-size:12px}tbody tr:hover{background:#dbf5ee}td:first-child{font-weight:600}footer{font-size:12px;color:#486473}aside{position:fixed;background:#102b3c;box-shadow:0 5px 23px #09192955;color:white;pointer-events:none;padding:12px;width:min(305px,95vw);display:flex;align-items:center;gap:13px;border-radius:12px;border:1px solid #738b98;z-index:5}aside[hidden]{display:none}figure{margin:0;width:76px;height:96px;flex:none;background:#25465b;display:grid;place-items:center;text-align:center;font-size:12px;overflow:hidden;border-radius:6px}img{width:100%;height:96px;object-fit:contain}b{overflow-wrap:anywhere}p{margin:8px 0 0;color:#92ead8}
+aside,figure{background:transparent;border:0;box-shadow:none;backdrop-filter:none}aside{color:#061629;text-shadow:0 0 2px white,0 0 3px white,1px 1px white,-1px -1px white,-1px 1px white,1px -1px white}aside p{color:inherit;white-space:pre-line;line-height:1.55;font-weight:650}aside img{opacity:.68}aside b{font-weight:750}aside>div{opacity:.76}
 </style>
 <header><strong>LKY Hover</strong><button id="on" aria-pressed="true">Hover On</button><button id="off" aria-pressed="false">Hover Off</button></header>
 <section><input type="search" aria-label="Search applicants" placeholder="Search name or course"><button id="reload">Refresh</button></section>
@@ -22,6 +23,13 @@ async function portrait(r,key){
  await c.sync()
  if(key!==epoch)return
  if(ref.text[0][0]!==r.id)throw Error('changed')
+ try{
+ const raw=a.load('valuesAsJson'),verify=sheet.getRangeByIndexes(r.row,r.idcol,1,1).load('text')
+ await c.sync()
+ if(verify.text[0][0]!==r.id)throw Error('changed')
+ const img=raw.valuesAsJson?.[0]?.[0]?.image
+ if(img?.data&&/^(PNG|JPG|JPEG|GIF|BMP|WEBP)$/i.test(img.type))return 'data:image/'+img.type.toLowerCase().replace('jpg','jpeg')+';base64,'+img.data
+ }catch(e){if(e.message==='changed')throw e}
  if(a.columnHidden)throw Error('hidden')
  const shot=a.getImage(),again=sheet.getRangeByIndexes(r.row,r.idcol,1,1).load('text')
  await c.sync()
@@ -30,12 +38,18 @@ async function portrait(r,key){
  })
  if(key!==epoch)return
  if(!image)throw Error()
- const img=new Image;img.alt='Applicant photo';img.onerror=()=>{if(key===epoch)pic.textContent='No preview'};img.src='data:image/png;base64,'+image;pic.replaceChildren(img)
+ const img=new Image;img.alt='Applicant photo';img.onerror=()=>{if(key===epoch)pic.textContent='No preview'};img.onload=()=>{if(key!==epoch)return
+ const c=document.createElement('canvas');c.width=c.height=24
+ const ctx=c.getContext('2d');ctx.drawImage(img,0,0,24,24)
+ const pixels=ctx.getImageData(3,3,18,18).data,colors=new Set()
+ for(let i=0;i<pixels.length;i+=4)colors.add([pixels[i]>>4,pixels[i+1]>>4,pixels[i+2]>>4].join())
+ if(colors.size<5)pic.textContent='No preview';else pic.replaceChildren(img)}
+ img.src=image.startsWith('data:image/')?image:'data:image/png;base64,'+image
  }catch(e){if(key!==epoch)return;if(e.message==='changed'){hide();statusLine.textContent='Rows changed. Refresh the list.';return}pic.textContent=e.message==='hidden'?'Photo hidden':'No preview'}
 }
 function enter(r,x,y){
  if(!enabled||r===active)return
- hide();active=r;card.hidden=false;$('aside b').textContent=r.data[0];$('aside p').textContent='GPA '+(r.data[2]||'—')+' · CCA '+(r.data[3]||'—');pic.textContent='Loading…';move(x,y)
+ hide();active=r;card.hidden=false;$('aside b').textContent=r.data[0];$('aside p').textContent='GPA '+(r.data[2]||'—')+'\nCCA '+(r.data[3]||'—');pic.textContent='Loading…';move(x,y)
  const key=epoch;timer=setTimeout(()=>portrait(r,key),160)
 }
 function render(){
@@ -70,3 +84,4 @@ async function refresh(){
 $('main').onscroll=hide;window.onblur=hide;window.onresize=hide;$('input').oninput=render;$('#reload').onclick=refresh
 Office.onReady(()=>refresh())
 </script></html>
+
