@@ -435,6 +435,23 @@ async function runPics(event,show){
 function showPics(event){return runPics(event,true);}
 function hidePics(event){return runPics(event,false);}
 let tracking=null;
+async function readLatestTempCount(){
+ try{
+ const site=new URL(host);
+ const wb=new URL(Office.context.document.url);
+ if(wb.origin!==site.origin||!wb.pathname.toLowerCase().startsWith('/teams/yh2/'))return null;
+ const url=new URL("/teams/yh2/_api/web/GetFolderByServerRelativeUrl('/teams/yh2/Shared Documents/LKY-STEP/LKY Masterlists')/Files",site);
+ url.searchParams.set('$select','Name');
+ url.searchParams.set('$filter',"startswith(Name,'Temp(')");
+ url.searchParams.set('$orderby','TimeCreated desc');
+ url.searchParams.set('$top','1');
+ const resp=await fetch(url,{method:'GET',credentials:'include',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{Accept:'application/json;odata=nometadata'},signal:AbortSignal.timeout(1200)});
+ if(!resp.ok)return null;
+ const data=await resp.json(),m=data.value?.[0]?.Name?.match(/^Temp\((\d+)\)\.xlsx$/i);
+ return m&&Number.isSafeInteger(+m[1])?Number(m[1]):null;
+ }catch{return null}
+}
+
 function reviewProgress(names){
  let onImport;
  let popup,closed=false,state={step:0},timer;
@@ -463,6 +480,7 @@ async function requestReview(action,event){
  });
  return gaps;
  }
+ let fast=false;const countRead=action==='regenerate'?readLatestTempCount():Promise.resolve(null);
  let phase=0,id=crypto.randomUUID(),start=Date.now(),skip=false,explicit=false;
  async function submit(){
  try{
@@ -478,8 +496,14 @@ async function requestReview(action,event){
  const job=JSON.parse(pending.value);
  if(job.id&&Date.now()-job.at<900000){id=job.id;return}
  }
+ if(action==='regenerate'&&pending.isNullObject){
+ const total=sheets.items.find(s=>s.name.startsWith('Total ('));
+ const count=await countRead;
+ if(count!==null&&total.name==='Total ('+count+')'&&await scan(ctx,sheet)===0){fast=true;return}
+ }
  props.add('LKYRequest',JSON.stringify({action,id,at:Date.now()}));await ctx.sync();
  });
+ if(fast){bar.set(10);setTimeout(bar.close,650);return}
  if(skip){
  bar.offer(()=>{if(!skip||bar.closed)return;skip=false;explicit=true;bar.set(1);submit()});
  bar.set(9);setTimeout(()=>{if(skip)bar.close()},6500);return
@@ -487,7 +511,7 @@ async function requestReview(action,event){
  bar.set(1);
  }catch(err){bar.set(6,phase);return}finally{if(!explicit)event.completed()}
  let lastScan=0,remaining=names.size;while(!bar.closed){
- await new Promise(resolve=>setTimeout(resolve,3500));
+ await new Promise(resolve=>setTimeout(resolve,1300));
  if(bar.closed)return;
  try{
  const step=await Excel.run(async ctx=>{
@@ -512,7 +536,7 @@ async function requestReview(action,event){
  return [1,0]
  });
  bar.set(...step);
- if(step[0]===3){setTimeout(bar.close,3000);return}
+ if(step[0]===3){setTimeout(bar.close,650);return}
  if(step[0]>3&&step[0]!==11)return;
  }catch{bar.set(5)}
  if(Date.now()-start>360000){bar.set(8);return}
