@@ -2,9 +2,9 @@
 <style>
 *{box-sizing:border-box}body{margin:0;color:#193444;font:14px "Segoe UI",sans-serif;height:100vh;display:flex;flex-direction:column}header,section,footer{display:flex;align-items:center;gap:8px;padding:10px 14px}header{background:#102c3b;color:white;flex-wrap:wrap}strong{margin-right:auto;font-size:16px}button,input{font:inherit;border:1px solid #bdcdd5;border-radius:6px;background:white;color:#164255;padding:5px 10px}button{cursor:pointer}button[aria-pressed=true]{background:#08796c;border-color:#58dfc6;color:white}input{min-width:0;flex:1}main{flex:1;overflow:auto;min-height:0}table{border-spacing:0;width:100%;white-space:nowrap;text-align:left}th,td{padding:9px 13px;border-bottom:1px solid #dce5e9;max-width:330px;overflow:hidden;text-overflow:ellipsis}th{position:sticky;top:0;background:#e9f1f5;color:#355464;font-size:12px}tbody tr:hover{background:#dbf5ee}td:first-child{font-weight:600}footer{font-size:12px;color:#486473}aside{position:fixed;background:#102b3c;box-shadow:0 5px 23px #09192955;color:white;pointer-events:none;padding:12px;width:min(305px,95vw);display:flex;align-items:center;gap:13px;border-radius:12px;border:1px solid #738b98;z-index:5}aside[hidden]{display:none}figure{margin:0;width:76px;height:96px;flex:none;background:#25465b;display:grid;place-items:center;text-align:center;font-size:12px;overflow:hidden;border-radius:6px}img{width:100%;height:96px;object-fit:contain}b{overflow-wrap:anywhere}p{margin:8px 0 0;color:#92ead8}
 aside,figure{background:transparent;border:0;box-shadow:none;backdrop-filter:none}aside{color:#061629;text-shadow:0 0 2px white,0 0 3px white,1px 1px white,-1px -1px white,-1px 1px white,1px -1px white}aside p{color:inherit;white-space:pre-line;line-height:1.55;font-weight:650}aside img{opacity:.68}aside b{font-weight:750}aside>div{opacity:.76}
-</style>
+aside{width:min(210px,94vw);padding:3px;gap:7px;font-size:12px}figure,img{width:44px;height:56px}figure{font-size:10px}aside b,aside p{font-size:12px;line-height:1.2}aside p{margin-top:3px}</style>
 <header><strong>LKY Hover</strong><button id="on" aria-pressed="true">Hover On</button><button id="off" aria-pressed="false">Hover Off</button></header>
-<section><input type="search" aria-label="Search applicants" placeholder="Search name or course"><button id="reload">Refresh</button></section>
+<section><input type="search" aria-label="Search applicants" placeholder="Search name or course"><input type="file" accept=".xlsx" hidden id="file"><button id="pick">Excel photos</button><button id="reload">Refresh</button></section>
 <main><table><thead><tr><th>Name<th>Decision<th>GPA<th>CCA<th>Institution<th>Course of Study</tr></thead><tbody></tbody></table></main>
 <footer role="status">Connecting to Excel…</footer>
 <aside hidden><figure></figure><div><b></b><p></p></div></aside>
@@ -16,6 +16,83 @@ function hide(){clearTimeout(timer);epoch++;card.hidden=true;active=null;pic.rep
 function toggle(on){enabled=on;hide();$('#on').setAttribute('aria-pressed',String(on));$('#off').setAttribute('aria-pressed',String(!on))}
 $('#on').onclick=()=>toggle(true);$('#off').onclick=()=>toggle(false)
 function move(x,y){const w=card.offsetWidth,h=card.offsetHeight;card.style.left=Math.max(2,Math.min(innerWidth-w-2,x+w+19>innerWidth?x-w-14:x+14))+'px';card.style.top=Math.max(2,Math.min(innerHeight-h-2,y+12))+'px'}
+let photoIndex=null
+async function indexWorkbook(file){
+ const bytes=async(start,len)=>new Uint8Array(await file.slice(start,start+len).arrayBuffer())
+ const view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength),decoder=new TextDecoder()
+ const tail=await bytes(Math.max(file.size-65557,0),65557),end=view(tail)
+ let off=tail.length-22
+ while(off>=0&&end.getUint32(off,true)!==0x06054b50)off--
+ if(off<0)throw Error('zip')
+ const size=end.getUint32(off+12,true)
+ if(size>16000000)throw Error('size')
+ const directory=await bytes(end.getUint32(off+16,true),size),dv=view(directory),files=new Map()
+ for(let i=0;i<size;){
+ if(dv.getUint32(i,true)!==0x02014b50)throw Error('dir')
+ const n=dv.getUint16(i+28,true),name=decoder.decode(directory.subarray(i+46,i+46+n))
+ files.set(name,{method:dv.getUint16(i+10,true),length:dv.getUint32(i+20,true),raw:dv.getUint32(i+24,true),offset:dv.getUint32(i+42,true)})
+ i+=46+n+dv.getUint16(i+30,true)+dv.getUint16(i+32,true)
+ }
+ async function read(name){
+ const f=files.get(name)
+ if(!f||f.raw>48000000||f.length>48000000)throw Error('entry')
+ const h=view(await bytes(f.offset,30)),start=f.offset+30+h.getUint16(26,true)+h.getUint16(28,true)
+ const blob=file.slice(start,start+f.length)
+ if(!f.method)return blob
+ if(f.method!==8)throw Error('compression')
+ const stream=blob.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(),parts=[]
+ let length=0
+ while(true){const {done,value}=await stream.read();if(done)break;length+=value.length;if(length>f.raw){await stream.cancel();throw Error('size')}parts.push(value)}
+ if(length!==f.raw)throw Error('size')
+ return new Blob(parts)
+ }
+ const xml=async path=>new DOMParser().parseFromString(await (await read('xl/'+path)).text(),'application/xml')
+ const all=(el,k)=>Array.from(el.getElementsByTagNameNS('*',k)),attr=(el,k)=>el.getAttribute(k)
+ const links=async path=>new Map(all(await xml(path),'Relationship').map(e=>[attr(e,'Id'),attr(e,'Target')]))
+ const rid=e=>e.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||attr(e,'r:id')
+ const ws=all(await xml('workbook.xml'),'sheet').find(s=>/^Unique\s*\(\d+\)$/i.test(attr(s,'name')))
+ const sheet=await xml((await links('_rels/workbook.xml.rels')).get(rid(ws)).replace(/^\/xl\//,''))
+ const strings=files.has('xl/sharedStrings.xml')?all(await xml('sharedStrings.xml'),'si').map(s=>s.textContent):[]
+ const values=all(await xml('richData/rdrichvalue.xml'),'rv'),ids=all(await xml('richData/richValueRel.xml'),'rel').map(rid)
+ const meta=all(all(await xml('metadata.xml'),'valueMetadata')[0],'bk'),media=await links('richData/_rels/richValueRel.xml.rels')
+ const val=c=>attr(c,'t')==='s'?strings[Number(c.textContent)]:c.textContent
+ const list=all(sheet,'row'),idHeader=all(list[0],'c').reverse().find(c=>val(c).trim()==='Response ID')
+ const col=attr(idHeader,'r').replace(/\d+$/,''),index=new Map()
+ for(const row of list.slice(1)){
+ const cells=all(row,'c'),at=k=>cells.find(c=>attr(c,'r')===k+attr(row,'r'))
+ const cell=at('A'),id=at(col)
+ if(!cell||!id||!cell.hasAttribute('vm'))continue
+ const bk=meta[Number(attr(cell,'vm'))-1],rv=values[Number(attr(all(bk,'rc')[0],'v'))]
+ const link=media.get(ids[Number(all(rv,'v')[0].textContent)])
+ if(!link||!at('B'))continue
+ const path='xl/media/'+link.split('/').pop()
+ if(!files.has(path)||!/[.](png|jpe?g|webp|gif|bmp)$/i.test(path))continue
+ const key=val(id).trim()
+ if(!key||index.has(key))throw Error('id '+col+' '+attr(row,'r')+' '+key.length+' '+index.size)
+ index.set(key,{path,name:val(at('B')).trim()})
+ }
+ return {index,read}
+}
+async function localPhoto(r){
+ const entry=photoIndex?.index.get(r.id)
+ if(!entry||entry.name!==r.data[0].trim())return null
+ const blob=await photoIndex.read(entry.path)
+ const mime=entry.path.split('.').pop().toLowerCase().replace(/^jpg$/,'jpeg')
+ return new Promise((ok,fail)=>{const fr=new FileReader;fr.onload=()=>ok(fr.result);fr.onerror=fail;fr.readAsDataURL(blob.slice(0,blob.size,'image/'+mime))})
+}
+$('#pick').onclick=()=>$('#file').click()
+$('#file').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return
+ hide();photoIndex=null;statusLine.textContent='Reading Excel photo index…'
+ try{
+ const parsed=await indexWorkbook(file)
+ const matched=rows.filter(r=>parsed.index.get(r.id)?.name===r.data[0].trim()).length
+ if(!matched)throw Error('No matches')
+ photoIndex=parsed;statusLine.textContent=matched+' of '+rows.length+' photos matched · Local session'
+ }catch{statusLine.textContent='No usable matches. Select a saved copy of this workbook.'}
+ e.target.value=''
+}
+
 async function portrait(r,key){
  try{
  const image=await Excel.run(async c=>{
@@ -30,6 +107,7 @@ async function portrait(r,key){
  const img=raw.valuesAsJson?.[0]?.[0]?.image
  if(img?.data&&/^(PNG|JPG|JPEG|GIF|BMP|WEBP)$/i.test(img.type))return 'data:image/'+img.type.toLowerCase().replace('jpg','jpeg')+';base64,'+img.data
  }catch(e){if(e.message==='changed')throw e}
+ const saved=await localPhoto(r);if(saved)return saved;
  if(a.columnHidden)throw Error('hidden')
  const shot=a.getImage(),again=sheet.getRangeByIndexes(r.row,r.idcol,1,1).load('text')
  await c.sync()
@@ -70,7 +148,7 @@ async function refresh(){
  const sheet=matches[0],n=Number(sheet.name.match(/\d+/)[0]),header=sheet.getRange('A1:Q1').load('text')
  await c.sync()
  const h=header.text[0].map(s=>s.trim()),cols=[/^name$/i,/^valid\s*\/\s*invalid/i,/^(cumulative )?gpa\b/i,/^cca( grade)?$/i,/^institution$/i,/^course of study$/i,/^response id$/i].map(re=>h.findIndex(v=>re.test(v)))
- if(cols.includes(-1)||!/^photo/i.test(h[0]))throw Error('layout')
+ cols[6]=h.lastIndexOf('Response ID');if(cols.includes(-1)||!/^photo/i.test(h[0]))throw Error('layout')
  if(!n)return []
  const ranges=cols.map(i=>sheet.getRangeByIndexes(1,i,n,1).load('text'));await c.sync()
  const values=ranges.map(r=>r.text),seen=new Set(),out=[]
@@ -84,4 +162,7 @@ async function refresh(){
 $('main').onscroll=hide;window.onblur=hide;window.onresize=hide;$('input').oninput=render;$('#reload').onclick=refresh
 Office.onReady(()=>refresh())
 </script></html>
+
+
+
 
