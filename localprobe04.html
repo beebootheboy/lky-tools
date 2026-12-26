@@ -1,0 +1,19 @@
+<!doctype html><meta charset=utf-8><title>Local image test</title>
+<script src="https://appsforoffice.microsoft.com/lib/beta/hosted/office.js"></script>
+<style>body{font:16px system-ui;color:#124453;padding:12px}pre{white-space:pre-wrap}</style>
+<h2>Local image test</h2><p>Select the synthetic PNG to test cell A2.</p><input type=file id=pick accept=".png" disabled><pre id=out>Starting...</pre>
+<script>
+const pick=document.querySelector('#pick'),out=document.querySelector('#out');
+Office.onReady(()=>{pick.disabled=false;out.textContent="Ready. LocalImage enum: "+Excel.CellValueType.localImage});
+pick.onchange=async()=>{try{
+const b=new Uint8Array(await pick.files[0].arrayBuffer());
+if(Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",b)),x=>x.toString(16).padStart(2,"0")).join("")!=="65cd3591e6b202f1456a324e8cf197f76654eb9979ac63c453b235563a912810")throw Error("Wrong test icon");
+await Excel.run(async c=>{
+const s=c.workbook.worksheets.getItem("LocalProbe"),m=s.getRange("A1").load("values");await c.sync();
+if(m.values[0][0]!=="Synthetic local test 04")throw Error("Wrong sheet");
+const a=s.getRange("A2");
+a.valuesAsJson=[[{type:"LocalImage",image:{type:"PNG",data:btoa(String.fromCharCode(...b))},altText:"Test icon"}]];
+await c.sync();a.load("valuesAsJson");await c.sync();
+const v=a.valuesAsJson[0][0];out.textContent="Read back: "+v.type+" "+(v.errorType||"");s.getRange("B2").values=[[out.textContent]];await c.sync()});
+}catch(e){out.textContent=(e.code||"")+" "+e.message.slice(0,150)}}
+</script>
