@@ -494,6 +494,15 @@ async function requestReview(action,event){
  if(done.startsWith(id+' ')){
  const missing=Number(done.split(' ')[1]);
  if(missing!==0||snap.left)return {...snap,stage:5,label:'Incomplete',warn:true};
+ try{
+ const pictures=unique.shapes.load('items/name');
+ await ctx.sync();
+ const pending=pictures.items.filter(shape=>/^LKY_photo_\d+$/i.test(shape.name));
+ if(pending.length){
+ const first='A'+(Number(pending[0].name.split('_').pop())+1);
+ return {stage:5,label:'Photos pending · '+first+(pending.length>1?' +'+(pending.length-1):'')+' · Close workbook',warn:true}
+ }
+ }catch{return {stage:5,label:'Photo placement unconfirmed',warn:true}}
  return {stage:6,added:Math.max(0,count-before),label:count===before&&!base&&!snap.total?'Up to date':'Complete',success:true}
  }
  if(current&&current.id!==id)return {label:'Request replaced',warn:true};
