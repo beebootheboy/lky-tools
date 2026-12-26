@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>Web image probe</title>
+<style>body{font:15px system-ui;color:#16384c;padding:14px}button{background:#14685d;color:white;padding:10px;border:none;margin:4px}pre{white-space:pre-wrap}</style>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<h2>Web image probe</h2><p>Only the synthetic ImageProbe sheet can be used.</p>
+<button id="write" disabled>Write test cells</button><button id="read" disabled>Read saved types</button><pre id="log">Starting Excel…</pre>
+<script>
+const msg=document.getElementById('log');
+async function test(write){
+try{await Excel.run(async ctx=>{
+const ws=ctx.workbook.worksheets.getItem('ImageProbe');
+const data=ws.getRange("A1:A5").load("values");await ctx.sync();
+if(data.values[0][0]!=="Synthetic web image test 01")throw Error("Test marker missing");
+const urls=data.values.slice(1).map(x=>String(x[0]));
+if(!urls.every(x=>/^https:\/\//.test(x)))throw Error('Missing test addresses');
+const cells=ws.getRange('B2:B5');
+if(write){cells.valuesAsJson=urls.map((address,i)=>[{type:Excel.CellValueType.webImage,address,altText:"Probe "+(i+1)}]);await ctx.sync();}
+cells.load("valuesAsJson");await ctx.sync();
+msg.textContent=cells.valuesAsJson.map(([v],i)=>"B"+(i+2)+" "+v.type+" "+(v.address===urls[i]?"address retained":v.errorType||"inspect")).join("\n");
+})}catch(e){msg.textContent=e.code||e.message||'Error'}}
+Office.onReady(()=>{const ok=Office.context.requirements.isSetSupported("ExcelApi","1.16");msg.textContent=ok?"ExcelApi 1.16 ready":"API unavailable";for(const id of ["write","read"]){let b=document.getElementById(id);b.disabled=!ok;b.onclick=()=>test(id==="write")}})
+</script>
