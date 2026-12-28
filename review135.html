@@ -1,0 +1,15 @@
+<!doctype html><meta charset=utf-8><meta name=referrer content=no-referrer><title>LKY Review</title>
+<style>body{margin:0;display:grid;grid-template-columns:60% 40%;background:#eef3f5;font:16px system-ui}iframe{width:100%;height:100vh;border:0}</style><body><script>
+const p=new URLSearchParams(location.hash.slice(1)),s=p.get('s'),app=p.get('app'),env=p.get('env')
+history.replaceState(null,'',location.pathname)
+if(/^[a-f0-9]{32}$/.test(s)){
+ if(p.has('file')){
+ const c=new BroadcastChannel('review135-'+s)
+ c.onmessage=e=>{if(e.data==='received'){document.body.textContent='Sent to viewer';window.close()}}
+ c.postMessage({file:p.get('file')})
+ }else if(/^[a-f0-9-]{36}$/.test(app)&&/^default-[a-f0-9-]{36}$/.test(env)){
+ for(const src of ['https://apps.powerapps.com/play/e/'+env+'/a/'+app+'?source=website&lkySession='+s,'pane135.html#'+s]){
+ const f=document.createElement('iframe');f.src=src;document.body.append(f)}
+ }
+}else document.body.textContent='Open with a private review session.'
+</script>
