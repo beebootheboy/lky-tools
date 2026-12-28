@@ -43,8 +43,26 @@ if(/^[a-f0-9]{32}$/.test(s)){
  if(navigator.locks)navigator.locks.request('opening-'+s,launch).catch(fail)
  else launch().catch(fail)
  }else if(/^[a-f0-9-]{36}$/.test(app)&&/^default-[a-f0-9-]{36}$/.test(env)){
- for(const src of ['https://apps.powerapps.com/play/e/'+env+'/a/'+app+'?source=website&lkySession='+s,'pane135.html#'+s]){
- const f=document.createElement('iframe');f.src=src;document.body.append(f)}
+ const left=document.createElement('iframe'),right=document.createElement('iframe')
+ left.title='Power Apps'
+ right.title='LKY Viewer'
+ document.body.style.gridTemplateColumns='100% 0'
+ right.style.visibility='hidden'
+ const events=new BroadcastChannel('review135-'+s)
+ events.onmessage=e=>{
+   if(e.data!=='received')return
+   document.body.style.gridTemplateColumns='60% 40%'
+   right.style.visibility='visible'
+ }
+ right.src='pane135.html#'+s
+ left.src='https://apps.powerapps.com/play/e/'+env+'/a/'+app+'?source=website&lkySession='+s
+ document.body.append(left,right)
+ right.addEventListener('load',()=>{
+   right.contentDocument?.getElementById('close')?.addEventListener('click',()=>{
+     right.style.visibility='hidden'
+     document.body.style.gridTemplateColumns='100% 0'
+   })
+ })
  }
 }else document.body.textContent='Open with a private review session.'
 </script>
