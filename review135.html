@@ -4,9 +4,44 @@ const p=new URLSearchParams(location.hash.slice(1)),s=p.get('s'),app=p.get('app'
 history.replaceState(null,'',location.pathname)
 if(/^[a-f0-9]{32}$/.test(s)){
  if(p.has('file')){
- const c=new BroadcastChannel('review135-'+s)
- c.onmessage=e=>{if(e.data==='received'){document.body.textContent='Sent to viewer';window.close()}}
- c.postMessage({file:p.get('file')})
+ const file=p.get('file')
+ document.body.textContent='Opening viewer…'
+ async function launch(){
+   const c=new BroadcastChannel('review135-'+s)
+   const send=ms=>new Promise(resolve=>{
+     const timer=setTimeout(()=>resolve(false),ms)
+     c.onmessage=e=>{if(e.data==='received'){clearTimeout(timer);resolve(true)}}
+     c.postMessage({file})
+   })
+   try{
+     if(await send(450)){
+       document.body.textContent='Sent to viewer'
+       window.close()
+       return
+     }
+     if(!/\.(png|jpe?g)(?:[?#]|$)/i.test(file)){
+       document.body.textContent='This preview supports JPEG and PNG only.'
+       return
+     }
+     document.title='LKY Companion'
+     const w=Math.max(420,Math.round(screen.availWidth*.4))
+     try{
+       window.resizeTo(w,screen.availHeight)
+       window.moveTo((screen.availLeft||0)+screen.availWidth-w,screen.availTop||0)
+     }catch{}
+     document.body.style.display='block'
+     const f=document.createElement('iframe')
+     f.title='LKY Viewer'
+     f.src='pane135.html#'+s
+     const ready=new Promise(resolve=>{f.onload=resolve;setTimeout(resolve,10000)})
+     document.body.replaceChildren(f)
+     await ready
+     if(!await send(1800))document.body.textContent='Viewer could not open this file. Select it again in Power Apps.'
+   }finally{c.close()}
+ }
+ const fail=()=>document.body.textContent='Unable to connect to viewer.'
+ if(navigator.locks)navigator.locks.request('opening-'+s,launch).catch(fail)
+ else launch().catch(fail)
  }else if(/^[a-f0-9-]{36}$/.test(app)&&/^default-[a-f0-9-]{36}$/.test(env)){
  for(const src of ['https://apps.powerapps.com/play/e/'+env+'/a/'+app+'?source=website&lkySession='+s,'pane135.html#'+s]){
  const f=document.createElement('iframe');f.src=src;document.body.append(f)}
